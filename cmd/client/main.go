@@ -79,6 +79,7 @@ func main() {
 	family := flag.String("family", "auto", "auto, 4 or 6")
 	noReuse := flag.Bool("no-reuse", false, "open a fresh tunnel session per proxied connection")
 	strict := flag.Bool("strict", false, "")
+	tlsPrewarm := flag.Bool("tls-prewarm", false, "authenticate one dedicated TLS session before accepting SOCKS requests")
 	flag.Parse()
 	if err := cdt.ConfigureQUICCongestion(*quicCC, *brutalRate); err != nil {
 		log.Fatal(err)
@@ -329,7 +330,15 @@ func main() {
 	if reportWarnings(validate(cfg), *strict) {
 		return
 	}
+	if *tlsPrewarm && !canPrewarmOwnedTLS(cfg) {
+		log.Fatal("cdt: -tls-prewarm requires dedicated TLS, one endpoint, one reusable connection and no upstream lane")
+	}
 	t := newTunnel(cfg)
+	if *tlsPrewarm {
+		if _, err := t.get(); err != nil {
+			log.Fatal("cdt: prewarm failed; SOCKS listener not started")
+		}
+	}
 	if len(cfg.upEps) > 0 {
 		uc := cfg
 		uc.eps = cfg.upEps
