@@ -1,0 +1,12 @@
+/dist/
+/dist64/
+/reports/
+/reports-tcp/
+/test-results.log
+/tun/cdt-tun
+__pycache__/
+*.py[cod]
+/.env
+/.env.*
+*.key
+*.pem
