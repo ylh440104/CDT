@@ -49,6 +49,7 @@ func (t *tunnel) dialOwnedTLS(server string) (*cdt.Session, error) {
 	sh := &cdt.Shaper{
 		PadMin: cfg.padMin, PadMax: cfg.padMax, JitterMs: cfg.jitter,
 		Profile: cfg.profile, Rate: cfg.rate, Modulate: cfg.rateMod,
+		TLSBulkCredit: cfg.tlsBulkCredit,
 	}
 	s, err := cdt.NewSessionTLS(tls.Client(raw, tc), sh, cfg.secretSet, true, 10*time.Second)
 	if err != nil {

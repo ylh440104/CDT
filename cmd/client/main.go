@@ -80,7 +80,11 @@ func main() {
 	noReuse := flag.Bool("no-reuse", false, "open a fresh tunnel session per proxied connection")
 	strict := flag.Bool("strict", false, "")
 	tlsPrewarm := flag.Bool("tls-prewarm", false, "authenticate one dedicated TLS session before accepting SOCKS requests")
+	tlsBulkCredit := flag.Bool("tls-bulk-credit", false, "use 4.5 MiB initial TCP send credit with dedicated TLS throughput")
 	flag.Parse()
+	if *tlsBulkCredit && (*transport != "tls" || *profile != "throughput") {
+		log.Fatal("cdt: -tls-bulk-credit requires -transport tls and -profile throughput")
+	}
 	if err := cdt.ConfigureQUICCongestion(*quicCC, *brutalRate); err != nil {
 		log.Fatal(err)
 	}
@@ -313,6 +317,8 @@ func main() {
 		secretSet:  secSet,
 		rateMod:    *rateMod,
 		upTrans:    *upTransport,
+
+		tlsBulkCredit: *tlsBulkCredit,
 	}
 
 	if *portHop != "" {

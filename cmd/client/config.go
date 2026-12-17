@@ -50,6 +50,8 @@ type config struct {
 	family     string
 	echConfig  string
 	secretSet  *cdt.SecretSet
+
+	tlsBulkCredit bool
 }
 
 func splitList(raw string) []string {

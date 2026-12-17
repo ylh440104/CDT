@@ -121,6 +121,9 @@ type Shaper struct {
 	Rate     int
 	Modulate bool
 
+	// TLSBulkCredit enables fixed extra initial send credit for dedicated TLS throughput TCP streams.
+	TLSBulkCredit bool
+
 	once    sync.Once
 	sizes   []sizeClass
 	mu      sync.Mutex

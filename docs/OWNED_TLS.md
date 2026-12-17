@@ -62,3 +62,15 @@ python3 scripts/bench_gate.py --kind tcp-tls reports-tcp/tls-A.json
 ```
 
 输出包含运行前的配置和二进制校验值、逐项追加的 JSONL、带全部样本的 JSON 与验收记录。请检查每份 `*.gate.json` 的 `passed` 和失败项，脚本记录不达标的结果后会继续其余场景。已写完整验收记录的场景不会覆盖；中断后保留原目录，另建目录重跑缺失场景。TCP 使用单独的字节中继模拟延时和共享带宽，不模拟 TCP 丢包；每条连接每方向最多 128 个 16 KiB 块，队列按单向在途量留余量，极高带宽时延积仍可能受限。UDP 使用逐包独立丢包与有界排队，不是公网实验。两种模型的绝对数字不可互换。
+
+### Optional bulk TCP sender credit
+
+For a dedicated large-transfer lane, add `-tls-bulk-credit` to the
+`throughput` client (`-transport tls`) or server (`-tls-listen`).
+It is off by default. On an enabled endpoint it raises only the
+initial TCP send credit from 4 MiB to 4.5 MiB; it does not affect UDP,
+the receiver's 8 MiB queue limit, or compatibility with older peers.
+Enable it separately on each sender whose large transfers need the
+extra credit. Leave it off on the interactive lane. For bidirectional
+bulk tuning with an independent interactive lane, enable it only on the
+bulk client and its separate dedicated server listener/process.

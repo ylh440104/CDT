@@ -102,7 +102,11 @@ func main() {
 	handshakeMs := flag.Int("handshake-ms", 2500, "")
 	passMax := flag.Int64("pass-max", 1048576, "")
 	secretFile := flag.String("secret-file", "", "")
+	tlsBulkCredit := flag.Bool("tls-bulk-credit", false, "use 4.5 MiB initial TCP send credit with dedicated TLS throughput")
 	flag.Parse()
+	if *tlsBulkCredit && (*tlsListen == "" || *profile != "throughput") {
+		log.Fatal("cdt: -tls-bulk-credit requires -tls-listen and -profile throughput")
+	}
 	var budget *cdt.OwnedRelayBudget
 	if *tlsListen != "" {
 		var err error
@@ -245,7 +249,7 @@ func main() {
 		*mask = cdt.DeriveWSPath(secKey)
 	}
 	allow := splitCSV(*sniAllow)
-	sh := &cdt.Shaper{PadMin: *padMin, PadMax: *padMax, JitterMs: *jitter, Profile: *profile, Rate: *rate, Modulate: *rateMod}
+	sh := &cdt.Shaper{PadMin: *padMin, PadMax: *padMax, JitterMs: *jitter, Profile: *profile, Rate: *rate, Modulate: *rateMod, TLSBulkCredit: *tlsBulkCredit}
 	page := cdt.NewCamo(*camo, secKey)
 
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

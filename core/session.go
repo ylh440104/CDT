@@ -821,6 +821,9 @@ func newStream(s *Session, id uint16, payload []byte) *Stream {
 	st := &Stream{s: s, id: id, open: payload, win: initWindow, done: make(chan struct{})}
 	st.dgram = bytes.HasPrefix(payload, []byte("udp://"))
 	if s.tlsLease && !st.dgram {
+		if s.sha.TLSBulkCredit {
+			st.win += 512 * 1024
+		}
 		st.tlsRx = &tlsReceiveQueue{}
 		st.tlsTx = make(chan struct{}, tlsQueuedPerStream)
 	}
