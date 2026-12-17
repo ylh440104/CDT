@@ -254,9 +254,7 @@ func (st *Stream) CopyTo(dst io.Writer) (int64, error) {
 		}
 		st.mu.Unlock()
 		if credit > 0 {
-			var b [4]byte
-			binary.BigEndian.PutUint32(b[:], uint32(credit))
-			st.s.enqueue(frame{typ: tWin, sid: st.id, pay: b[:]}, st)
+			st.s.enqueueOwnedCredit(st, uint32(credit))
 		}
 	}
 }

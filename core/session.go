@@ -417,10 +417,11 @@ func (s *Session) Close() {
 }
 
 type outFrame struct {
-	tlsRecord *tlsReceiveRecord
-	plain     []byte
-	stream    *Stream
-	flushed   chan struct{}
+	ownedCredit uint32
+	tlsRecord   *tlsReceiveRecord
+	plain       []byte
+	stream      *Stream
+	flushed     chan struct{}
 }
 
 func (s *Session) send(f frame) error {
@@ -489,11 +490,13 @@ func (s *Session) writeLoop() {
 		defer s.drainTLSData()
 	}
 	var wire []byte
+	var creditScratch [15]byte
 	for {
 		select {
 		case <-s.closed:
 			return
 		case o := <-s.sendCh:
+			o.materializeOwnedCredit(&creditScratch)
 
 			p := s.prepare(o)
 			if p == nil {
