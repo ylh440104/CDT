@@ -28,8 +28,7 @@ func TestTLSBridgeFINLostCarrierUnblocksDestination(t *testing.T) {
 	go func() {
 		bridge <- bridgeHalfCloseWithGrace(blockedHalfClosePeer{a, dead}, blockedHalfClosePeer{b, nil}, 20*time.Millisecond)
 	}()
-	// The bridge reads these bytes from a and can never deliver to bPeer,
-	// which intentionally doesn't read. The opposite direction is idle.
+
 	if _, err := io.WriteString(aPeer, "buffered to slow destination"); err != nil {
 		t.Fatal(err)
 	}
@@ -61,8 +60,7 @@ func TestTLSBridgeFINLostCarrierPreservesTail(t *testing.T) {
 		t.Fatal(err)
 	}
 	close(dead)
-	// If the bridge closed outright on carrier loss, this write would be
-	// abandoned even though the local destination can still take the tail.
+
 	got := make([]byte, len(want))
 	bPeer.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
 	if _, err := io.ReadFull(bPeer, got); err != nil || !bytes.Equal(got, want) {

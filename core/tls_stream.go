@@ -13,13 +13,9 @@ import (
 	"golang.org/x/sys/cpu"
 )
 
-// ALPNTLSStream identifies directly terminated CDT over TLS. It is not HTTP.
 const ALPNTLSStream = "cdt/1"
 const ALPNTLSStreamAESGCM = "cdt/1-aes256gcm"
 
-// TLSStreamALPNs advertises an accelerated, independently keyed inner AEAD
-// only where the platform's constant-time AES-GCM implementation is available.
-// The interoperable ChaCha20-Poly1305 mode remains available on every platform.
 func TLSStreamALPNs() []string {
 	if hasHardwareGCM() {
 		return []string{ALPNTLSStreamAESGCM, ALPNTLSStream}
@@ -75,13 +71,8 @@ func (c tlsStream) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// Session.Ping sends an authenticated CDT control frame; TLS needs no extra
-// carrier-level message.
 func (tlsStream) Ping() error { return nil }
 
-// NewSessionTLS negotiates TLS 1.3 and then the normal CDT authenticated key
-// exchange, with one absolute setup timeout covering both. The caller provides
-// a TLS connection from an explicitly configured client or server.
 func NewSessionTLS(tc *tls.Conn, sh *Shaper, set *SecretSet, client bool, timeout time.Duration) (*Session, error) {
 	if timeout <= 0 {
 		return nil, closeTLSError(tc, errors.New("cdt: invalid TLS setup timeout"))
@@ -89,8 +80,6 @@ func NewSessionTLS(tc *tls.Conn, sh *Shaper, set *SecretSet, client bool, timeou
 	return newSessionTLSUntil(tc, sh, set, client, time.Now().Add(timeout), false)
 }
 
-// NewOwnedServerSessionTLS starts the same wire protocol with an absolute
-// deadline anchored to acceptance by the dedicated server listener.
 func NewOwnedServerSessionTLS(tc *tls.Conn, sh *Shaper, set *SecretSet, deadline time.Time) (*Session, error) {
 	return newSessionTLSUntil(tc, sh, set, false, deadline, true)
 }
@@ -132,15 +121,11 @@ func newSessionTLSUntil(tc *tls.Conn, sh *Shaper, set *SecretSet, client bool, d
 }
 
 func closeTLSError(tc *tls.Conn, err error) error {
-	// A rejected peer need not receive a TLS close alert. Close the socket
-	// directly so it cannot delay release of the pending-handshake slot.
+
 	tc.NetConn().Close()
 	return err
 }
 
-// tlsClientProof binds the client's shared-secret proof to a fresh TLS
-// session; a proof copied from a different connection is not accepted.
-// The underlying CDT key exchange remains intact and uses this same key.
 func tlsClientProof(c Conn, state *tls.ConnectionState, set *SecretSet, client bool) (*SecretSet, error) {
 	exporter, err := state.ExportKeyingMaterial("EXPORTER-CDT-client-auth-v1", []byte(state.NegotiatedProtocol), 32)
 	if err != nil {
@@ -177,6 +162,6 @@ func tlsClientProof(c Conn, state *tls.ConnectionState, set *SecretSet, client b
 			return nil, errAuthTag
 		}
 	}
-	// Freeze the negotiated rotation round for both phases of this setup.
+
 	return &SecretSet{keys: [][]byte{secret}, ids: [][SecretIDLen]byte{id}}, nil
 }

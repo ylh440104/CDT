@@ -191,8 +191,6 @@ func fetchSNIRanks(ctx context.Context, source string) (map[string]int, error) {
 	return nil, errors.New("rank archive contains no CSV")
 }
 
-// interleaveSNI alternates two candidate lists so neither source can starve
-// the other when the overall limit is smaller than both lists combined.
 func excludeSNI(all, drop []string) []string {
 	if len(drop) == 0 {
 		return all
@@ -382,7 +380,7 @@ func discoverSNIPoolWith(ctx context.Context, opts SNIDiscoveryOptions, fetch fu
 	if len(candidates) == 0 {
 		return nil, errors.New("no SNI candidates from local, seed or online sources")
 	}
-	// local entries are already verified against this host; do not re-probe them
+
 	verifiedLocal := MergeSNI(local)
 	candidates = excludeSNI(candidates, verifiedLocal)
 	budget := opts.ProbeBudget

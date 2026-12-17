@@ -13,11 +13,11 @@ class LoopbackTCPLink:
         self.server = HOST, server_port
         self.delay = rtt_ms / 2000
         self.rate = rate_mbps * 1_000_000
-        # Eight 16 KiB slots only carry ~35 Mbit/s at 30 ms one-way delay,
-        # regardless of a nominal 100 Mbit/s limit. Give each connection
-        # one in-flight delay window plus scheduling and short-read slack.
-        # Cap at 2 MiB per direction. The rate scheduler remains shared
-        # across ALL connections in one direction.
+
+
+
+
+
         window = math.ceil(self.rate * self.delay / 8 / 16384)
         self.queue_slots = min(128, max(16, 2 * window + 8))
         self.stop = threading.Event()
@@ -51,7 +51,7 @@ class LoopbackTCPLink:
         self.stop.set()
         self.listener.close()
         self.worker.join()
-        # The accept thread is stopped; the set may now only shrink.
+
         with self.lock:
             waiting = list(self.workers)
         for w in waiting:
@@ -96,7 +96,7 @@ class LoopbackTCPLink:
                 finally:
                     up.join()
         except OSError:
-            pass  # byte-exact driver records failed requests
+            pass
         finally:
             self.limiter.release()
             with self.lock:

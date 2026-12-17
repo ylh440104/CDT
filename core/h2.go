@@ -33,13 +33,13 @@ type h2Conn struct {
 	c        net.Conn
 	br       *bufio.Reader
 	wmu      sync.Mutex
-	wbuf     []byte // reused under wmu
+	wbuf     []byte
 	mu       sync.Mutex
 	rbuf     []byte
-	rframe   []byte // read-only until rbuf has drained
+	rframe   []byte
 	used     int32
 	sendWin  int64
-	winReady chan struct{} // non-nil only while a writer is waiting
+	winReady chan struct{}
 	closed   bool
 	streamID uint32
 	eof      bool
@@ -235,7 +235,6 @@ func (h *h2Conn) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// signalWriterLocked wakes all listeners; they recheck credit under mu.
 func (h *h2Conn) signalWriterLocked() {
 	if h.winReady != nil {
 		close(h.winReady)
@@ -310,8 +309,7 @@ func (h *h2Conn) Close() error {
 	h.closed = true
 	h.signalWriterLocked()
 	h.mu.Unlock()
-	// Don't acquire wmu: a stalled writer can already be waiting on the
-	// underlying connection. Closing the transport aborts blocked I/O.
+
 	return h.c.Close()
 }
 

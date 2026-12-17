@@ -11,17 +11,10 @@ import (
 	"time"
 )
 
-// ReverseHostLookup is a reverse-IP provider: it returns hostnames that were
-// observed on the given address. Deployments can point this at their own
-// provider; the default is a free endpoint and may be rate limited.
 var ReverseHostLookup = "https://api.hackertarget.com/reverseiplookup/?q="
 
 const localSNIMaxCandidates = 40
 
-// DiscoverLocalSNI finds hostnames that actually resolve to this server, so the
-// SNI in a handshake matches the address it is sent to. That is the only way a
-// borrowed-looking name stops being a mismatch; everything it returns has been
-// verified against the live server.
 func DiscoverLocalSNI(ctx context.Context, ip, alpn string, conc int) []string {
 	addr := net.ParseIP(strings.TrimSpace(ip))
 	if addr == nil {
@@ -102,8 +95,6 @@ func resolvesTo(ctx context.Context, domain string, want net.IP) bool {
 	return false
 }
 
-// LocalSNIPriority puts host-matched names first, then alternates the local
-// seed with the online list so neither side starves the other.
 func LocalSNIPriority(local, seed, online []string, limit int) []string {
 	ordered := MergeSNI(append(append([]string{}, local...), interleaveSNI(seed, online)...))
 	if limit > 0 && len(ordered) > limit {

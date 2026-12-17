@@ -64,9 +64,6 @@ func readRaw(c Conn, n int) ([]byte, error) {
 	return b, nil
 }
 
-// exchangeClient performs the keyed session handshake. The first flight is
-// SecretID||ephemeral pubkey so the server can select the right secret in one
-// shot, which is what makes zero-downtime rotation possible.
 func exchangeClient(c Conn, set *SecretSet) (c2s, s2c []byte, err error) {
 	secret, id := set.Current()
 	if len(secret) == 0 {
@@ -120,8 +117,7 @@ func exchangeServer(c Conn, set *SecretSet) (c2s, s2c []byte, err error) {
 	copy(id[:], head)
 	secret, ok := set.Lookup(id)
 	if !ok {
-		// Unknown key id: refuse instead of guessing, so a stale client fails
-		// fast and the byte stream stays in sync.
+
 		return nil, nil, errAuthTag
 	}
 	clientPub, err := readRaw(c, 32)

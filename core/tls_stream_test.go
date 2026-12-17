@@ -20,7 +20,7 @@ func TestTLSStreamAuthenticatedRoundTrip(t *testing.T) {
 	if len(cert.DNSNames) != 0 {
 		t.Fatal("fixture assumption changed")
 	}
-	// The CLI's real pin, expiry and hostname checks are covered separately.
+
 	verify := func(cs tls.ConnectionState) error {
 		if len(cs.PeerCertificates) != 1 || !bytes.Equal(cs.PeerCertificates[0].Raw, cert.Raw) {
 			return errors.New("test pin mismatch")

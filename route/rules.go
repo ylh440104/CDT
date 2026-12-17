@@ -1,7 +1,3 @@
-// Package route decides whether a destination goes through the tunnel or
-// connects directly. It is used by the transparent proxies so a deployment can
-// run in rule mode (only matched traffic is proxied) or global mode (everything
-// is proxied unless explicitly excluded).
 package route
 
 import (
@@ -13,13 +9,11 @@ import (
 	"strings"
 )
 
-// Action is what to do with a connection.
 type Action int
 
 const (
-	// Direct connects to the destination without the tunnel.
 	Direct Action = iota
-	// Proxy sends the connection through the tunnel.
+
 	Proxy
 )
 
@@ -30,7 +24,6 @@ func (a Action) String() string {
 	return "proxy"
 }
 
-// ParseAction accepts "direct" or "proxy" (case-insensitive).
 func ParseAction(s string) (Action, error) {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "direct":
@@ -47,13 +40,11 @@ type rule struct {
 	action Action
 }
 
-// Rules is an ordered set of destination rules with a default action.
 type Rules struct {
 	def   Action
 	rules []rule
 }
 
-// Default returns the action used when nothing matches.
 func (r *Rules) Default() Action {
 	if r == nil {
 		return Proxy
@@ -61,7 +52,6 @@ func (r *Rules) Default() Action {
 	return r.def
 }
 
-// Len reports how many rules are loaded.
 func (r *Rules) Len() int {
 	if r == nil {
 		return 0
@@ -69,10 +59,8 @@ func (r *Rules) Len() int {
 	return len(r.rules)
 }
 
-// New builds an empty rule set with the given default action.
 func New(def Action) *Rules { return &Rules{def: def} }
 
-// AddPrefix registers a CIDR rule. Longer prefixes win over shorter ones.
 func (r *Rules) AddPrefix(cidr string, a Action) error {
 	p, err := netip.ParsePrefix(strings.TrimSpace(cidr))
 	if err != nil {
@@ -83,7 +71,6 @@ func (r *Rules) AddPrefix(cidr string, a Action) error {
 	return nil
 }
 
-// AddSuffix registers a domain-suffix rule. A leading dot is optional.
 func (r *Rules) AddSuffix(domain string, a Action) error {
 	d := strings.ToLower(strings.TrimSpace(domain))
 	d = strings.TrimPrefix(d, ".")
@@ -109,8 +96,6 @@ func (r *Rules) sort() {
 	})
 }
 
-// Load reads rules from path. Each non-empty, non-comment line is
-// "<direct|proxy> <cidr-or-domain>".
 func Load(path string) (*Rules, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -169,7 +154,6 @@ func isNumeric(s string) bool {
 	return s != ""
 }
 
-// DecideIP resolves the action for an address.
 func (r *Rules) DecideIP(addr netip.Addr) Action {
 	if r == nil {
 		return Proxy
@@ -183,7 +167,6 @@ func (r *Rules) DecideIP(addr netip.Addr) Action {
 	return r.def
 }
 
-// DecideHost resolves the action for "host:port", an address or a domain.
 func (r *Rules) DecideHost(hostport string) Action {
 	if r == nil {
 		return Proxy

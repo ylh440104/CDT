@@ -17,8 +17,6 @@ type echFile struct {
 	PrivateKey string `json:"private_key_b64"`
 }
 
-// loadOrCreateECHKey keeps the ECH key stable across restarts so clients do not
-// have to be reconfigured every time the server is bounced.
 func loadOrCreateECHKey(path, publicName string) (*cdt.ECHKey, error) {
 	if path == "" {
 		return cdt.GenerateECHKey(publicName, 64)

@@ -58,9 +58,9 @@ class Echo(socketserver.BaseRequestHandler):
                     payload = receive(self.request, size)
                 self.request.sendall(payload)
             if not self.server.close_after_echo:
-                self.request.recv(1)  # optional: keep the reply stream open
+                self.request.recv(1)
         except (OSError, EOFError):
-            pass  # the driver counts and reports the corresponding request error
+            pass
 
 
 class EchoServer(socketserver.ThreadingTCPServer):

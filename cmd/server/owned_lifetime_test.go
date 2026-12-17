@@ -72,7 +72,7 @@ func TestOwnedServerListenerJoinsOrdinaryLiveRelay(t *testing.T) {
 			target <- err
 			return
 		}
-		// A graceful listener close ends this otherwise healthy live stream.
+
 		if _, err = conn.Read(prefix[:1]); err == io.EOF {
 			err = nil
 		}

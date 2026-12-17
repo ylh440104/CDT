@@ -5,7 +5,6 @@ import (
 	"time"
 )
 
-// Two independently constructed rotating sets using the real clock must agree.
 func TestRotatingSetsAgreeOnRealClock(t *testing.T) {
 	master := []byte("master-secret-0123456789abcdef")
 	a, err := RotatingSecrets(master, 24*time.Hour, 1)

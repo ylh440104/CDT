@@ -41,7 +41,11 @@ Listener shutdown closes its admitted raw sockets and waits for their owned
 handlers and child work. The TCP bridge retains ordinary directional
 half-close handling. A pending target dial has a 10-second bound and is
 cancelled if its owning session closes; the owned UDP reader is joined
-before its relay releases capacity.
+before its relay releases capacity. When the standalone process runs only the
+dedicated TLS listener, SIGINT and SIGTERM now use that cleanup path before
+exiting normally. Mixed-listener configurations retain the previous behavior.
+Active application flows end at shutdown; the existing client can open new
+flows after the service is back.
 
 For actual capacity protection, separately configure network ACLs, process
 file descriptors and host resource limits, isolate egress as required, and

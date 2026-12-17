@@ -7,7 +7,6 @@ import (
 	"time"
 )
 
-// A close on a fast lane must not cut off data still on a slower one.
 func TestStreamCloseFence(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -32,7 +31,7 @@ func TestStreamCloseFence(t *testing.T) {
 			var wantErr error
 			switch {
 			case tc.expire:
-				st.expireClose() // invoke the exact timer callback without a 15s sleep
+				st.expireClose()
 				wantErr = io.ErrUnexpectedEOF
 			case tc.final != 0:
 				s.handle(frame{typ: tData, sid: 1, seq: 2, pay: []byte("c")})

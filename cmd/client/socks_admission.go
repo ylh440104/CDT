@@ -5,8 +5,6 @@ import (
 	"time"
 )
 
-// Only an explicitly selected owned TLS client uses this SOCKS setup budget.
-// It bounds pending local negotiations, not admitted, authenticated streams.
 const (
 	ownedSOCKSSetupMax   = 64
 	ownedSOCKSSetupLimit = 10 * time.Second
@@ -39,7 +37,7 @@ type ownedSOCKSAdmission struct {
 type ownedSOCKSLease struct {
 	gate     *ownedSOCKSAdmission
 	conn     ownedSOCKSDeadline
-	returned bool // one handler owns its lease
+	returned bool
 }
 
 func newOwnedSOCKSAdmission(n int, timeout time.Duration) *ownedSOCKSAdmission {
@@ -67,8 +65,6 @@ func (x *ownedSOCKSLease) release() {
 	}
 }
 
-// ready clears setup I/O limits before releasing ownership. A failed clear
-// still relinquishes the slot but must not admit the application stream.
 func (x *ownedSOCKSLease) ready() error {
 	err := x.conn.SetDeadline(time.Time{})
 	x.release()

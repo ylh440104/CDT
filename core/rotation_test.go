@@ -33,13 +33,11 @@ func TestRotationWindowAcceptsNeighbours(t *testing.T) {
 	server := rotateSet(t, base)
 	cur, _ := server.Current()
 
-	// same round: identical key
 	same := rotateSet(t, base)
 	if k, _ := same.Current(); string(k) != string(cur) {
 		t.Fatal("same round must derive the same key")
 	}
 
-	// next round: server must still accept it through the window
 	next := rotateSet(t, base.Add(time.Hour))
 	if nk, _ := next.Current(); string(nk) == string(cur) {
 		t.Fatal("next round should have a different key")
@@ -51,7 +49,6 @@ func TestRotationWindowAcceptsNeighbours(t *testing.T) {
 		}
 	}
 
-	// two rounds ahead: outside a window of 1
 	far := rotateSet(t, base.Add(3*time.Hour))
 	if fk, _ := far.Current(); true {
 		if _, ok := server.Lookup(SecretID(fk)); ok {
@@ -73,7 +70,7 @@ func TestRotationRoundAdvances(t *testing.T) {
 func TestRotatingHandshakeAcrossRounds(t *testing.T) {
 	base := time.Unix(1_700_000_000, 0)
 	server := rotateSet(t, base)
-	client := rotateSet(t, base.Add(time.Hour)) // client clock is one period ahead
+	client := rotateSet(t, base.Add(time.Hour))
 	if st, err := handshake(t, client, server); st != "ok" {
 		t.Fatalf("rotating handshake failed: %s %v", st, err)
 	}

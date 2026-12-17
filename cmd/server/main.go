@@ -2,7 +2,7 @@ package main
 
 import (
 	"bufio"
-
+	"context"
 	"crypto/tls"
 	"flag"
 	"fmt"
@@ -142,8 +142,7 @@ func main() {
 	}
 
 	if *tlsListen != "" {
-		// An explicitly requested dedicated listener should not also expose
-		// the legacy default address. An explicit -listen can still enable both.
+
 		legacyExplicit := false
 		flag.Visit(func(f *flag.Flag) {
 			if f.Name == "listen" {
@@ -237,8 +236,7 @@ func main() {
 		log.Printf("cdt: owned TLS accepts %d configured keys", secSet.Len())
 	}
 	sec := secSet
-	// Path/ALPN/camo derivation must use the master, not a rotating round key,
-	// otherwise the two ends derive different paths every round.
+
 	secKey := []byte(*secret)
 	if *flv == "" {
 		*flv = cdt.DeriveFLVPath(secKey)
@@ -307,9 +305,7 @@ func main() {
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	// Use the same HTTP/2 settings a stock nginx advertises. The standard
-	// library's defaults (250 streams, 1 MiB frames/windows, 5 SETTINGS entries)
-	// are a readable fingerprint of a Go server.
+
 	if herr := http2.ConfigureServer(srv, &http2.Server{
 		MaxConcurrentStreams:         128,
 		MaxReadFrameSize:             16777215,
@@ -319,8 +315,6 @@ func main() {
 		log.Printf("cdt: http2 config: %v", herr)
 	}
 
-	// Sessions that extra connections may attach to, for multipath. Declared
-	// before the listeners so every transport can share the same registry.
 	bonds := cdt.NewBondRegistry()
 	if *quicAddr != "" {
 		lq, err := cdt.ListenQUICSessions(*quicAddr, crt, cdt.ALPNH3, sh, sec, bonds)
@@ -344,10 +338,7 @@ func main() {
 			log.Printf("cdt: sctp large buffers unavailable (%v), throughput will be capped by net.core limits", berr)
 		}
 		if *sctpEncap > 0 {
-			// The receive side of RFC 6951 is a namespace sysctl, not a socket
-			// option: a listener has no association yet, so setsockopt is a
-			// no-op there. Write the sysctl and report the previous value so the
-			// operator can see what changed.
+
 			prev, eerr := cdt.EnableSCTPUDPEncap(*sctpEncap)
 			if eerr != nil {
 				log.Fatalf("cdt: sctp udp encapsulation: %v", eerr)
@@ -407,7 +398,7 @@ func main() {
 				}
 				s, err := cdt.NewSessionSet(conn, sh, sec, false)
 				if err != nil {
-					// A silent drop here looks like a hung tunnel on the client.
+
 					log.Printf("cdt: udp2 session handshake failed: %v", err)
 					continue
 				}
@@ -425,6 +416,17 @@ func main() {
 			log.Fatal(serveBoundedOwnedTLS(owned, crt, sec, sh, *maxPerIP, *tlsActive, *tlsPending, 10*time.Second, budget))
 		}
 		if *listen == "" {
+			if *quicAddr == "" && *sctpAddr == "" && *udp2Addr == "" {
+				ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+				defer stop()
+				err := serveOwnedUntilShutdown(ctx, owned, func() error {
+					return serveBoundedOwnedTLS(owned, crt, sec, sh, *maxPerIP, *tlsActive, *tlsPending, 10*time.Second, budget)
+				})
+				if err != nil {
+					log.Fatal(err)
+				}
+				return
+			}
 			run()
 			return
 		}
@@ -437,7 +439,7 @@ func main() {
 	lim = newIPLimiter(*maxPerIP)
 	frontedMode = *fronted
 	cl := &connListener{ch: make(chan net.Conn, 256), addr: ln.Addr()}
-	// Names borrowed for active-probe resistance.
+
 	realityNames := realityNames(*reality)
 	log.Printf("cdt: reality relay names: %d", len(realityNames))
 	go srv.Serve(cl)
@@ -458,8 +460,7 @@ func main() {
 			if err != nil {
 				return
 			}
-			// Size the socket buffers before TLS: the server mostly writes, and a
-			// larger send buffer keeps BBR from stalling on kernel backpressure.
+
 			if tc, ok := c.(*net.TCPConn); ok {
 				tc.SetReadBuffer(1 << 20)
 				tc.SetWriteBuffer(4 << 20)
@@ -492,26 +493,20 @@ func route(c net.Conn, ch chan<- net.Conn, tcfg *tls.Config, sec *cdt.SecretSet,
 		return
 	}
 	sni, sid, _, perr := cdt.ParseClientHello(head)
-	// Authentication failures are normal for unauthenticated probes. Never log
-	// the supplied SNI, SID, or validation error here.
+
 	authed := perr == nil && cdt.CheckAndMarkSIDSet(sec, sni, sid, remoteIP(c))
 	if frontedMode {
 		authed = true
 	}
-	// Authentication state is intentionally not logged: it depends on private
-	// session material and is not useful to unauthenticated observers.
+
 	if !authed {
-		// Borrowed names are relayed to the real site even when the camouflage
-		// page is enabled. A prober then sees the genuine certificate and pages
-		// of that company, which is the whole point of borrowing the name.
+
 		if isRealityName(reality, sni) {
 			passthrough(c, head, sni, "", reality, passMax, false)
 			return
 		}
 		if serveCamo {
-			// Terminate TLS with this host's own certificate and hand the
-			// decrypted stream to the local HTTP handler, which serves the
-			// camouflage page. Relaying would loop, because the name points here.
+
 			tc, ok := serveCamoTLS(c, head, tcfg, crt, ownTLS, nextProtos)
 			if !ok {
 				return
@@ -572,8 +567,7 @@ func route(c net.Conn, ch chan<- net.Conn, tcfg *tls.Config, sec *cdt.SecretSet,
 			if err != nil {
 				return
 			}
-			// A nil session means this connection joined an existing one as an
-			// extra path; it has no streams of its own to serve.
+
 			if s == nil {
 				return
 			}
@@ -688,8 +682,6 @@ func remoteIP(c net.Conn) string {
 	return host
 }
 
-// hopListeners opens the extra ports used for port hopping. iptables REDIRECT
-// keeps working as before; this is an alternative that does not need NAT.
 func hopListeners(spec string) []net.Listener {
 	lo, hi, ok := parseHopRange(spec)
 	if !ok {
@@ -728,8 +720,6 @@ func parseHopRange(spec string) (int, int, bool) {
 	return lo, hi, true
 }
 
-// serveCamoTLS completes the TLS handshake for an unauthenticated visitor so the
-// local HTTP handler can answer with the decoy page.
 func serveCamoTLS(c net.Conn, head []byte, tcfg *tls.Config, crt tls.Certificate, ownTLS bool, nextProtos []string) (net.Conn, bool) {
 	c.SetDeadline(time.Now().Add(15 * time.Second))
 	if ownTLS {

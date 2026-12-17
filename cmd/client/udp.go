@@ -11,7 +11,6 @@ import (
 	"cdt/core"
 )
 
-// A SOCKS UDP association is tied to its TCP client and has a bounded table.
 const maxUDPAssociationTargets = 64
 
 type udpRelay struct {
@@ -168,8 +167,7 @@ func (r *udpRelay) stream(addr string) *cdt.Stream {
 	if st != nil || !canOpen {
 		return st
 	}
-	// readFromClient is the sole opener. A slow dial must not hold mu
-	// and delay shutdown or replies for existing destinations.
+
 	s, err := r.t.get()
 	if err != nil {
 		return nil

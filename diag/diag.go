@@ -1,5 +1,3 @@
-// Package diag distinguishes local network faults from on-path interference by
-// comparing reachability of several independent targets.
 package diag
 
 import (
@@ -12,7 +10,6 @@ import (
 	"time"
 )
 
-// Kind classifies a single probe outcome.
 type Kind string
 
 const (
@@ -25,7 +22,6 @@ const (
 	KindTLS     Kind = "tls-error"
 )
 
-// Outcome is one probe result.
 type Outcome struct {
 	Name    string        `json:"name"`
 	Target  string        `json:"target"`
@@ -34,10 +30,8 @@ type Outcome struct {
 	Detail  string        `json:"detail,omitempty"`
 }
 
-// OK reports whether the probe succeeded end to end.
 func (o Outcome) OK() bool { return o.Kind == KindOK }
 
-// Options configures a run.
 type Options struct {
 	Server    string
 	ServerSNI string
@@ -59,14 +53,12 @@ func (o Options) withDefaults() Options {
 	return o
 }
 
-// Report is the full diagnosis.
 type Report struct {
 	Probes  []Outcome `json:"probes"`
 	Verdict string    `json:"verdict"`
 	Advice  []string  `json:"advice"`
 }
 
-// Run executes the probes and classifies the result.
 func Run(ctx context.Context, opts Options) Report {
 	opts = opts.withDefaults()
 	var probes []Outcome
@@ -160,7 +152,6 @@ func classifyErr(err error) (Kind, string) {
 	return KindTLS, err.Error()
 }
 
-// Classify maps probe outcomes onto a verdict plus advice.
 func Classify(probes []Outcome) (string, []string) {
 	get := func(name string) (Outcome, bool) {
 		for _, p := range probes {
@@ -219,9 +210,7 @@ func Classify(probes []Outcome) (string, []string) {
 				"the handshake was reset mid-flight; something is terminating the connection",
 			}
 		case KindTLS:
-			// A clean EOF right after the ClientHello means the peer never saw it:
-			// either the record was dropped upstream or the server closed on its
-			// own handshake timeout. Both point at the ClientHello path.
+
 			if strings.Contains(strings.ToLower(srvTLS.Detail), "eof") {
 				return "clienthello-dropped", []string{
 					"TCP connects but the handshake ends with EOF instead of a response",

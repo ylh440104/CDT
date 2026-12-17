@@ -9,8 +9,6 @@ import (
 
 var errOwnedAdmission = errors.New("cdt: dedicated TLS admission unavailable")
 
-// This registry owns only the dedicated TLS listener's open sockets. Counters
-// include any goroutine still cleaning up after the socket ended.
 type ownedServerGate struct {
 	mu                                    sync.Mutex
 	active                                map[*ownedServerLease]struct{}
@@ -26,7 +24,7 @@ type ownedServerLease struct {
 	raw      net.Conn
 	ip       string
 	deadline time.Time
-	pending  bool // protected by gate.mu
+	pending  bool
 	done     sync.Once
 }
 
@@ -48,7 +46,7 @@ func (g *ownedServerGate) admit(raw net.Conn, ip string, accepted time.Time) (*o
 	g.pending++
 	g.all.Add(1)
 	g.mu.Unlock()
-	// The setup clock starts at accept, before this socket has a worker.
+
 	if err := raw.SetDeadline(q.deadline); err != nil {
 		q.release()
 		return nil, err
@@ -97,7 +95,6 @@ func (g *ownedServerGate) stop() {
 	for _, q := range live {
 		q.raw.Close()
 	}
-	// Do not return while admitted handlers, target workers or keepalive
-	// goroutines can still be finishing. No new Add occurs after stopped.
+
 	g.all.Wait()
 }

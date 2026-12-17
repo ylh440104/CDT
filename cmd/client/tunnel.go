@@ -37,10 +37,7 @@ func (t *tunnel) dial(server string) (*cdt.Session, error) {
 		return t.dialOwnedTLS(server)
 	}
 	if trans == "sctp" {
-		// SCTP is the transport that escapes TCP congestion control entirely
-		// while still being a stream protocol with its own multi-streaming.
-		// Platforms without a kernel stack report ErrSCTPUnsupported so the
-		// caller can pick something else instead of hanging.
+
 		saddr := rawServer
 		if cfg.sctpServer != "" {
 			saddr = cfg.sctpServer
@@ -68,9 +65,7 @@ func (t *tunnel) dial(server string) (*cdt.Session, error) {
 	if trans == "udp2" {
 		mbps := 50.0
 		_ = cfg.rate
-		// For UDP the hop range becomes a destination port pool: every packet
-		// picks a port, which defeats single-port blocking and spreads the flow
-		// across port numbers instead of pinning one per connection.
+
 		var ports []int
 		if cfg.hopFrom > 0 && cfg.hopTo >= cfg.hopFrom {
 			for p := cfg.hopFrom; p <= cfg.hopTo; p++ {
@@ -98,8 +93,7 @@ func (t *tunnel) dial(server string) (*cdt.Session, error) {
 		return sess, nil
 	}
 	if trans == "quic" {
-		// QUIC may listen on its own address; the TCP endpoint is used for the
-		// TLS-based transports, so auto mode needs this override.
+
 		qaddr := server
 		if cfg.quicServer != "" {
 			qaddr = cfg.quicServer
@@ -115,9 +109,7 @@ func (t *tunnel) dial(server string) (*cdt.Session, error) {
 			qsni = host
 		}
 		pin := loadPin(cfg.pin, cfg.tofu).verify
-		// With multipath, open several streams on ONE connection: separate
-		// ordered lanes over a single five-tuple, so one lane's loss does not
-		// stall the session and the traffic still looks like one QUIC flow.
+
 		if cfg.multipath > 1 {
 			conns, qerr := cdt.DialQUICMulti(qaddr, qsni, cdt.ALPNH3, cfg.multipath, pin)
 			if qerr != nil {
@@ -185,8 +177,7 @@ func (t *tunnel) dial(server string) (*cdt.Session, error) {
 		return nil, err
 	}
 	if cfg.multipath > 1 {
-		// Bond extra carriers to this session. Frames then rotate across all of
-		// them, so one lossy connection no longer caps the whole stream.
+
 		for i := 1; i < cfg.multipath; i++ {
 			idx := i + 1
 			go func() {
@@ -216,8 +207,6 @@ type pinStore struct {
 	path string
 }
 
-// normalizePin accepts the forms openssl and browser UIs print: upper or lower
-// case, with or without colons and surrounding spaces.
 func normalizePin(s string) string {
 	s = strings.ReplaceAll(s, ":", "")
 	s = strings.ReplaceAll(s, " ", "")

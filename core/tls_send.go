@@ -8,21 +8,16 @@ import (
 const (
 	tlsSendHeader = 11
 	tlsWireHeader = 8
-	// Bound outstanding data from an individual stream under a shared
-	// transport FIFO, while allowing enough bandwidth over a local carrier.
+
 	tlsQueuedPerStream = 8
 )
 
-// CopyFrom reads into a privately owned outbound frame on this TLS byte
-// stream. The writer only encrypts these records in dequeue order. No borrowed
-// plaintext survives the call that originally provided it.
 func (st *Stream) CopyFrom(src io.Reader) (int64, error) {
 	if st.tlsRx == nil {
 		return io.Copy(st, src)
 	}
 	var copied int64
-	// Include all wire overhead inside 64 KiB, avoiding an extra tiny TLS
-	// record when the socket produces a full read.
+
 	chunk := st.s.sha.FrameChunk() - tlsWireHeader - tlsSendHeader - sealedOverhead
 	for {
 		select {
@@ -106,7 +101,7 @@ func (o outFrame) releaseTLSData() {
 }
 
 func (s *Session) drainTLSData() {
-	// Closed producers wake, release their read lock and no longer enqueue.
+
 	s.tlsSendMu.Lock()
 	defer s.tlsSendMu.Unlock()
 	for {
@@ -119,9 +114,6 @@ func (s *Session) drainTLSData() {
 	}
 }
 
-// The owner reserved the envelope prefix and authentication tag. Both AEAD
-// implementations support exact input/output overlap, so no staging array
-// is needed. Keep sequence assignment and all AEAD calls on the writer.
 func (o outFrame) sealOwnedTLS(enc *codec) []byte {
 	prefix := o.tlsRecord.buf[:tlsWireHeader]
 	binary.BigEndian.PutUint32(prefix, 0)

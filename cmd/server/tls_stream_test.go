@@ -63,8 +63,7 @@ func TestOwnedTLSBoundedSetupAndRecovery(t *testing.T) {
 	if err := first.Handshake(); err != nil {
 		t.Fatal(err)
 	}
-	// First client has not started its CDT session. A full pending queue
-	// rejects the next setup without waiting on the older client's timeout.
+
 	next := dial()
 	if err := next.Handshake(); err == nil {
 		t.Fatal("accepted above pending limit")

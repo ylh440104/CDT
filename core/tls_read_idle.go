@@ -6,9 +6,6 @@ import (
 	"time"
 )
 
-// tlsReadIdle checks progress only at the interval boundary; there is no
-// per-record timer arm/disarm. The public Conn deadlines of other transports
-// are unchanged. An incomplete record does not keep a session alive.
 type tlsReadIdle struct {
 	start  time.Time
 	seen   atomic.Int64

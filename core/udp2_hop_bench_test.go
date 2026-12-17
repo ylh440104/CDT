@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-// runU2Transfer sends size bytes through the tunnel and returns the elapsed
-// time, so hopping and fixed-port runs can be compared under identical code.
 func runU2Transfer(t *testing.T, hop bool, size int) time.Duration {
 	t.Helper()
 	secret := []byte("bench-secret-0123456789")
@@ -44,8 +42,7 @@ func runU2Transfer(t *testing.T, hop bool, size int) time.Duration {
 		}
 		defer c.Close()
 		c.Write(payload)
-		// Hold the connection open until the reader signals it has everything;
-		// closing early would truncate the transfer and look like a stall.
+
 		<-done
 	}()
 
@@ -83,7 +80,7 @@ func TestUDP2HopVsFixedThroughput(t *testing.T) {
 	if os.Getenv("CDT_UDP2") == "" {
 		t.Skip("set CDT_UDP2=1 to run")
 	}
-	const size = 4 << 20 // 4 MB
+	const size = 4 << 20
 
 	fixed := runU2Transfer(t, false, size)
 	hop := runU2Transfer(t, true, size)

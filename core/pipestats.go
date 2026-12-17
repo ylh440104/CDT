@@ -7,10 +7,6 @@ import (
 	"time"
 )
 
-// pipeOn enables per-stage byte counters. Setting CDT_PIPE_STATS prints one line
-// every five seconds showing how many bytes made it through each stage of the
-// receive path. When a transfer is slow, the stage where the number collapses
-// is the one to look at: transport read, frame decrypt, or stream delivery.
 var pipeOn = os.Getenv("CDT_PIPE_STATS") != ""
 
 var (

@@ -19,7 +19,7 @@ const (
 	creditStep = 64 * 1024
 	maxChunk   = 64 * 1024
 	maxBuffer  = 2 * initWindow
-	// Charge metadata separately: a byte cap alone doesn't bound tiny frames.
+
 	maxReorderFrames  = 16 << 10
 	maxQueuedPackets  = 1024
 	aliveWindow       = 90 * time.Second
@@ -27,22 +27,17 @@ const (
 	finGrace          = 15 * time.Second
 )
 
-// sessionPath is one underlying connection of a session. Each carries its own
-// codec because every connection performs its own key exchange.
 type sessionPath struct {
 	conn Conn
 	enc  *codec
-	// stat measures how fast this carrier drains; weight is its share of the
-	// next frames. Both are nil for the fallback path that has no session.
+
 	stat   *laneStat
 	weight *atomic.Int32
-	// credit is used by the smooth weighted round-robin in pickPath and is
-	// guarded by Session.schedMu.
+
 	credit int32
 }
 
 type Session struct {
-	// Installed before reader/writer activation by the dedicated server only.
 	ownedServer   bool
 	ownedChildren *sync.WaitGroup
 	tr            *traceStat
@@ -50,7 +45,7 @@ type Session struct {
 	enc           *codec
 	sha           *Shaper
 	tlsLease      bool
-	tlsSendMu     sync.RWMutex // serializes owned-queue teardown with producers
+	tlsSendMu     sync.RWMutex
 	mu            sync.Mutex
 	streams       map[uint16]*Stream
 	nextID        uint16
@@ -64,21 +59,17 @@ type Session struct {
 	budget        atomic.Int64
 	retired       bool
 
-	// Several connections can carry one session. Sends rotate over them and
-	// each connection is read by its own goroutine, so a stalled or lossy
-	// connection only holds back the frames it carries.
 	paths  []*sessionPath
 	pathMu sync.Mutex
-	// snap is a copy of paths that the scheduler reads without allocating on
-	// the send path. It is rebuilt whenever the path set changes.
+
 	snap []*sessionPath
-	// schedMu guards the per-path credit used by pickPath.
+
 	schedMu sync.Mutex
-	// lastRebalance throttles the per-path weight recomputation.
+
 	lastRebalance time.Time
-	// token identifies the session when additional connections attach to it.
+
 	token [8]byte
-	// sendCh decouples writers from the read loop; see send and writeLoop.
+
 	sendCh chan outFrame
 }
 
@@ -99,16 +90,12 @@ func (s *Session) addPath(conn Conn, enc *codec) error {
 	return nil
 }
 
-// rebuildSnapLocked refreshes the scheduler's view of the path set. The caller
-// holds pathMu. Replacing the slice rather than editing it keeps readers safe,
-// because a reader only ever holds an old, immutable header.
 func (s *Session) rebuildSnapLocked() {
 	next := make([]*sessionPath, len(s.paths))
 	copy(next, s.paths)
 	s.snap = next
 }
 
-// snapshot returns the current path set without allocating.
 func (s *Session) snapshot() []*sessionPath {
 	s.pathMu.Lock()
 	local := s.snap
@@ -116,18 +103,12 @@ func (s *Session) snapshot() []*sessionPath {
 	return local
 }
 
-// newPath builds a path with its measurement and an even starting weight, so a
-// fresh carrier gets a fair share until its rate has been measured.
 func newPath(conn Conn, enc *codec) *sessionPath {
 	w := &atomic.Int32{}
 	w.Store(laneMaxWeight)
 	return &sessionPath{conn: conn, enc: enc, stat: &laneStat{}, weight: w}
 }
 
-// pickPath returns the path for the next frame. With several carriers it runs a
-// smooth weighted round-robin over the measured shares, so a slow or throttled
-// carrier receives proportionally fewer frames instead of holding back the
-// session.
 func (s *Session) pickPath() *sessionPath {
 	local := s.snapshot()
 
@@ -171,7 +152,6 @@ func NewSession(c Conn, sh *Shaper, secret []byte, client bool) (*Session, error
 	return NewSessionSet(c, sh, set, client)
 }
 
-// NewSessionSet is NewSession with an explicit rotation set.
 func NewSessionSet(c Conn, sh *Shaper, set *SecretSet, client bool) (*Session, error) {
 	c2s, s2c, err := exchangeSet(c, set, client)
 	if err != nil {
@@ -208,17 +188,12 @@ func startSessionMode(c Conn, enc *codec, sh *Shaper, owned bool) *Session {
 	return s
 }
 
-// WaitOwnedServer joins the dedicated server reader and writer after Close.
 func (s *Session) WaitOwnedServer() {
 	if s.ownedChildren != nil {
 		s.ownedChildren.Wait()
 	}
 }
 
-// NewSessionMulti is NewSessionSet for a client that intends to attach more
-// connections to this session. It announces the session token as the first
-// frame, which is what lets the server match later attachments. Callers that do
-// not need multipath keep using NewSessionSet, whose wire format does not change.
 func NewSessionMulti(c Conn, sh *Shaper, set *SecretSet) (*Session, error) {
 	s, err := NewSessionSet(c, sh, set, true)
 	if err != nil {
@@ -235,8 +210,7 @@ func NewSessionMulti(c Conn, sh *Shaper, set *SecretSet) (*Session, error) {
 func newSessionCore(c Conn, enc *codec, sh *Shaper) *Session {
 	queuedFrames := 1024
 	if sh.FrameChunk() > 16<<10 {
-		// Large frames need fewer queue entries. In-flight and queue
-		// memory remain bounded by both flow control and this capacity.
+
 		queuedFrames = 256
 	}
 	_, ownedTransport := c.(tlsStream)
@@ -263,7 +237,6 @@ func newSessionCore(c Conn, enc *codec, sh *Shaper) *Session {
 	return s
 }
 
-// Token identifies this session so additional connections can attach to it.
 func (s *Session) Token() [8]byte { return s.token }
 
 type BondRegistry struct {
@@ -293,16 +266,10 @@ func (r *BondRegistry) del(t [8]byte) {
 	r.mu.Unlock()
 }
 
-// NewSessionBonded is the server-side constructor. It reads the first frame to
-// see whether this connection wants to join an existing session (tAttach) or
-// starts a new one. A peer that never sends tAttach behaves exactly as before.
-// It returns a nil session when the connection was attached to another one.
 func NewSessionBonded(c Conn, sh *Shaper, set *SecretSet, reg *BondRegistry) (*Session, error) {
 	return newSessionBonded(c, sh, set, reg, time.Time{}, nil)
 }
 
-// A transport with an admission deadline keeps it across the authenticated
-// first frame. Clear it before handing the connection to a running session.
 func newSessionBonded(c Conn, sh *Shaper, set *SecretSet, reg *BondRegistry, deadline time.Time, clearDeadline func()) (*Session, error) {
 	c2s, s2c, err := exchangeSet(c, set, false)
 	if err != nil {
@@ -345,10 +312,7 @@ func newSessionBonded(c Conn, sh *Shaper, set *SecretSet, reg *BondRegistry, dea
 
 	s := newSessionCore(c, enc, sh)
 	if f.typ == tHello && len(f.pay) == 8 {
-		// The client picked the token so it can attach more connections later.
-		// Do not block here waiting for the next frame: the peer's next move is
-		// to attach its extra lanes, and those need this accept loop to be free
-		// again. Hand the connection to readPath instead.
+
 		copy(s.token[:], f.pay)
 		s.paths = []*sessionPath{first}
 		s.rebuildSnapLocked()
@@ -374,8 +338,6 @@ func newSessionBonded(c Conn, sh *Shaper, set *SecretSet, reg *BondRegistry, dea
 	return s, nil
 }
 
-// AddPath performs the key exchange on an extra connection and attaches it to
-// this session. Frames then rotate across all attached connections.
 func (s *Session) AddPath(c Conn, set *SecretSet, client bool) error {
 	if _, ownedTLS := s.conn.(tlsStream); ownedTLS {
 		c.Close()
@@ -436,8 +398,7 @@ func (s *Session) shutdown(err error) {
 		for _, st := range streams {
 			st.remoteClose()
 		}
-		// Detach before closing. An in-flight addPath either joins this
-		// snapshot or sees closed, and dropPath cannot double-close a lane.
+
 		s.pathMu.Lock()
 		paths := s.paths
 		s.paths, s.snap = nil, nil
@@ -455,14 +416,11 @@ func (s *Session) Close() {
 	s.shutdown(io.EOF)
 }
 
-// outFrame owns the encoded bytes; a caller may reuse its buffer immediately.
-// Do NOT seal here. Each carrier has an implicit counter and concurrent
-// producers can reach the queue in a different order from their seal calls.
 type outFrame struct {
 	tlsRecord *tlsReceiveRecord
 	plain     []byte
 	stream    *Stream
-	flushed   chan struct{} // set for a write-side FIN
+	flushed   chan struct{}
 }
 
 func (s *Session) send(f frame) error {
@@ -495,8 +453,6 @@ func (s *Session) enqueueFlushed(f frame, st *Stream, flushed chan struct{}) err
 	}
 }
 
-// prepare is owned exclusively by writeLoop. Return nil for a producer
-// that raced a local close and enqueued after the close record.
 func (s *Session) prepare(o outFrame) *sessionPath {
 	if st := o.stream; st != nil {
 		if st.txClosed {
@@ -515,8 +471,7 @@ func (s *Session) prepare(o outFrame) *sessionPath {
 				setEncodedSeq(o.plain, st.sendSeq)
 			}
 		}
-		// The peer drops data for unknown IDs. Use the OPEN lane until
-		// receipt of DATA or WINDOW proves it has installed this stream.
+
 		if p := st.openPath.Load(); p != nil {
 			return p
 		}
@@ -529,8 +484,6 @@ func (s *Session) prepare(o outFrame) *sessionPath {
 	return s.pickPath()
 }
 
-// writeLoop drains the send queue. Pacing happens here rather than in the
-// caller, so shaping delays never block a reader.
 func (s *Session) writeLoop() {
 	if s.tlsLease {
 		defer s.drainTLSData()
@@ -541,9 +494,7 @@ func (s *Session) writeLoop() {
 		case <-s.closed:
 			return
 		case o := <-s.sendCh:
-			// Assign stream sequence numbers and seal in dequeue order.
-			// Concurrent writes cannot leave holes by abandoning a blocked
-			// enqueue, or consume a counter in a different order from the wire.
+
 			p := s.prepare(o)
 			if p == nil {
 				o.releaseTLSData()
@@ -582,9 +533,7 @@ func (s *Session) writeLoop() {
 			if o.flushed != nil {
 				close(o.flushed)
 			}
-			// Record how long the carrier took to accept the frame and, a few
-			// times per second, re-divide the session's traffic according to
-			// what each carrier has actually been draining.
+
 			if !s.tlsLease {
 				if p.stat != nil {
 					p.stat.observe(len(b), time.Since(start))
@@ -632,9 +581,6 @@ func (s *Session) Ping() error {
 	return s.send(frame{typ: tPing})
 }
 
-// readPath reads one underlying connection until it fails. A session with
-// several paths runs one of these per path; a dead path simply stops feeding
-// frames instead of tearing the session down.
 func (s *Session) readPath(p *sessionPath) {
 	first := p.conn == s.conn
 	var scratch []byte
@@ -692,13 +638,10 @@ func (s *Session) dropPath(p *sessionPath) {
 	s.pathMu.Unlock()
 }
 
-// readFrameFrom decodes one framed record from a connection using its codec.
 func readFrameFrom(c Conn, enc *codec) (frame, error) {
 	return readFrameScratch(c, enc, nil)
 }
 
-// The returned frame may alias scratch until the next call. Session.handle
-// copies any payload it retains. Large uncommon records aren't kept as scratch.
 func readFrameScratch(c Conn, enc *codec, scratch *[]byte) (frame, error) {
 	var h [8]byte
 	if _, err := io.ReadFull(c, h[:]); err != nil {
@@ -725,7 +668,7 @@ func readFrameScratch(c Conn, enc *codec, scratch *[]byte) (frame, error) {
 	if n == 0 {
 		return frame{}, errShortFrame
 	}
-	// Open in place: IO already gave us an owned frame buffer.
+
 	body := buf[pad:]
 	plain, err := enc.openTo(body[:0], body)
 	if err != nil {
@@ -738,9 +681,7 @@ func readFrameScratch(c Conn, enc *codec, scratch *[]byte) (frame, error) {
 func (s *Session) handle(f frame) {
 	switch f.typ {
 	case tPing:
-		// The server periodically pings even if no application data flows.
-		// Reply on an owned TLS connection so its read-idle deadline also
-		// sees progress. A marked reply is never answered again.
+
 		if _, owned := s.conn.(tlsStream); owned && len(f.pay) == 0 {
 			s.send(frame{typ: tPing, pay: []byte{1}})
 		}
@@ -791,7 +732,6 @@ func (s *Session) handle(f frame) {
 	}
 }
 
-// ErrStreamIDsExhausted means every local (odd) stream ID is still in use.
 var ErrStreamIDsExhausted = errors.New("cdt: all stream IDs in use")
 
 func (s *Session) OpenStream(payload []byte) (*Stream, error) {
@@ -847,35 +787,31 @@ type Stream struct {
 	tlsTx       chan struct{}
 	pkts        [][]byte
 	packetBytes int
-	done        chan struct{} // closed under mu on local or remote close
+	done        chan struct{}
 	dgram       bool
 	win         int32
 	used        int32
 	last        time.Time
-	eof         bool // full shutdown, not directional FIN
+	eof         bool
 	peerEOF     bool
 	writeEOF    bool
-	writeMu     sync.Mutex // serializes writes and write EOF on TLS streams
+	writeMu     sync.Mutex
 	finDone     chan struct{}
-	finErr      error // immutable once finDone closes
+	finErr      error
 	finAck      chan struct{}
 	finSeq      atomic.Uint32
 	closed      bool
 
-	// Only writeLoop touches sendSeq and txClosed. The opener releases its
-	// lane as soon as the first response proves the peer has seen OPEN.
 	sendSeq  uint32
 	txClosed bool
 	openPath atomic.Pointer[sessionPath]
 
-	// Receive state is guarded by mu. finTimer is non-nil while draining
-	// a close that arrived ahead of its final data on another lane.
 	finTimer     *time.Timer
 	finalSeq     uint32
 	readErr      error
 	recvSeq      uint32
 	rbuf         map[uint32][]byte
-	reorderBytes int // sum of payload lengths in rbuf, guarded by mu
+	reorderBytes int
 }
 
 func newStream(s *Session, id uint16, payload []byte) *Stream {
@@ -893,7 +829,6 @@ func (st *Stream) Datagram() bool {
 	return st.dgram
 }
 
-// A pending FIN stops writers immediately; readers can still drain the tail.
 func (st *Stream) reserve(n int, packet bool) (slow bool, err error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -973,7 +908,7 @@ func (st *Stream) deliver(seq uint32, b []byte) {
 	}
 	if st.peerEOF {
 		st.mu.Unlock()
-		st.Close() // authenticated DATA after FIN is a stream protocol error
+		st.Close()
 		return
 	}
 	if st.dgram {
@@ -990,8 +925,7 @@ func (st *Stream) deliver(seq uint32, b []byte) {
 		st.mu.Unlock()
 		return
 	}
-	// Serial-number arithmetic handles wrap. Credit and the reordering
-	// bound keep the window well below half the uint32 sequence space.
+
 	if int32(seq-st.recvSeq) < 0 || (st.finTimer != nil && int32(seq-st.finalSeq) >= 0) {
 		st.mu.Unlock()
 		return
@@ -1016,8 +950,7 @@ func (st *Stream) deliver(seq uint32, b []byte) {
 		return
 	}
 	if len(st.rbuf) > 0 && st.buf.Len() == 0 {
-		// A gap has just closed. Reserve once rather than repeatedly
-		// doubling and copying the receive buffer as frames drain.
+
 		st.buf.Grow(len(b) + st.reorderBytes)
 	}
 	st.buf.Write(b)
@@ -1042,9 +975,6 @@ func (st *Stream) deliver(seq uint32, b []byte) {
 	st.mu.Unlock()
 }
 
-// receiveClose treats a nonzero CLOSE sequence as the next expected DATA
-// sequence. Old senders and datagram streams use zero (immediate close).
-// Keep the stream addressable while late frames arrive, but never forever.
 func (st *Stream) receiveClose(final uint32) {
 	st.mu.Lock()
 	if st.eof || st.finTimer != nil {
@@ -1069,8 +999,6 @@ func (st *Stream) expireClose() {
 	st.forget()
 }
 
-// finishLocked preserves readable bytes and packets, discarding only gaps
-// that can no longer be filled. The caller holds st.mu.
 func (st *Stream) finishLocked() {
 	if !st.eof {
 		st.eof = true
@@ -1204,7 +1132,6 @@ func (st *Stream) Close() error {
 	return nil
 }
 
-// A delayed FIN timeout must not delete a later stream that reused the ID.
 func (st *Stream) forget() bool {
 	st.s.mu.Lock()
 	owned := st.s.streams[st.id] == st

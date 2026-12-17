@@ -11,8 +11,6 @@ import (
 	"time"
 )
 
-// Exercise the real session handshake, frame codec and flow-control loop.
-// net.Pipe deliberately provides no transport buffering.
 func muxPair(t testing.TB) (*Session, *Session) {
 	t.Helper()
 	a, b := net.Pipe()
@@ -42,7 +40,7 @@ func muxPair(t testing.TB) (*Session, *Session) {
 
 func TestSessionConcurrentStreams(t *testing.T) {
 	client, server := muxPair(t)
-	const streams, frames, size = 12, 300, 311 // cross the 64 KiB credit threshold
+	const streams, frames, size = 12, 300, 311
 	start := make(chan struct{})
 	results := make(chan error, 2*streams)
 	for i := 0; i < streams; i++ {
@@ -67,7 +65,7 @@ func TestSessionConcurrentStreams(t *testing.T) {
 					results <- err
 					return
 				}
-				clear(tmp) // the writer cannot retain the caller's buffer
+				clear(tmp)
 			}
 			results <- nil
 		}()
@@ -112,7 +110,6 @@ func TestSessionConcurrentBudget(t *testing.T) {
 	wg.Wait()
 }
 
-// No writer is needed when checking the internal stream/queue boundary.
 func muxFixture(t *testing.T) *Session {
 	t.Helper()
 	enc, err := newCodec(make([]byte, 32), make([]byte, 32), true)
@@ -179,7 +176,7 @@ func TestSessionCloseReleasesPaths(t *testing.T) {
 		defer a.Close()
 		defer b.Close()
 		s.addPath(testConn{a}, nil)
-		s.Close() // second attachment races in after shutdown
+		s.Close()
 		b.SetReadDeadline(time.Now().Add(time.Second))
 		if _, err := b.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
 			t.Errorf("path %d: want EOF, got %v", i, err)

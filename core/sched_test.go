@@ -6,8 +6,6 @@ import (
 	"time"
 )
 
-// fakeLane is a Conn that accepts writes after a fixed delay, so a test can
-// model one fast carrier and one throttled carrier.
 type fakeLane struct {
 	delay time.Duration
 	bytes atomic.Int64
@@ -25,7 +23,6 @@ func (f *fakeLane) Close() error                    { return nil }
 func (f *fakeLane) SetReadDeadline(time.Time) error { return nil }
 func (f *fakeLane) Ping() error                     { return nil }
 
-// countingConn embeds fakeLane to satisfy Conn for the fallback path.
 func newTestSession(paths int) (*Session, []*fakeLane) {
 	s := &Session{
 		paths:  make([]*sessionPath, 0, paths),
@@ -42,8 +39,6 @@ func newTestSession(paths int) (*Session, []*fakeLane) {
 	return s, lanes
 }
 
-// TestPickPathEqualWeights: with every weight equal the scheduler must spread
-// frames evenly, which is the behaviour the plain round-robin had.
 func TestPickPathEqualWeights(t *testing.T) {
 	s, lanes := newTestSession(4)
 	counts := make([]int, len(lanes))
@@ -62,8 +57,6 @@ func TestPickPathEqualWeights(t *testing.T) {
 	}
 }
 
-// TestPickPathWeighted: a path weighted 16x higher must receive proportionally
-// more frames.
 func TestPickPathWeighted(t *testing.T) {
 	s, lanes := newTestSession(2)
 	s.paths[0].weight.Store(laneMaxWeight)
@@ -85,14 +78,10 @@ func TestPickPathWeighted(t *testing.T) {
 	}
 }
 
-// TestRebalanceFavoursUnblockedLane: a carrier whose writes block most of the
-// time is the one being throttled, so it must receive a smaller share.
 func TestRebalanceFavoursUnblockedLane(t *testing.T) {
 	s, _ := newTestSession(2)
 	free, throttled := s.paths[0], s.paths[1]
 
-	// Simulated windows: the free carrier never blocks, the throttled one
-	// spends 90% of the window inside Write.
 	free.stat.blocked = 0
 	throttled.stat.blocked = 0.9
 
@@ -111,15 +100,11 @@ func TestRebalanceFavoursUnblockedLane(t *testing.T) {
 	t.Logf("weights unblocked=%d throttled=%d", wFree, wSlow)
 }
 
-// TestRebalanceKeepsEqualLanes: lanes that never block must stay equal. Several
-// streams on one QUIC connection share that connection's capacity, so a lane
-// that only looks slower because it was fed less must not be starved.
 func TestRebalanceKeepsEqualLanes(t *testing.T) {
 	s, _ := newTestSession(4)
 	for _, p := range s.paths {
 		p.stat.blocked = 0
-		// Give them deliberately different measured rates: the scheduler must
-		// ignore rate and go by blocking only.
+
 		p.stat.rate = 1
 	}
 	s.paths[0].stat.rate = 1e6
@@ -132,15 +117,11 @@ func TestRebalanceKeepsEqualLanes(t *testing.T) {
 	}
 }
 
-// TestObserveMeasuresRate drives the measurement across real windows: the fast
-// carrier accepts far more bytes per window than the throttled one, so its
-// reported rate must come out higher and its blocked share lower.
 func TestObserveMeasuresRate(t *testing.T) {
 	quick := &laneStat{}
 	slow := &laneStat{}
 	base := time.Now()
-	// Eight windows of traffic. Per window the quick lane moves 200 frames and
-	// blocks for 1 us each; the slow lane moves 20 frames and blocks for 5 ms.
+
 	for w := 1; w <= 8; w++ {
 		now := base.Add(time.Duration(w) * laneWindow)
 		for i := 0; i < 200; i++ {
@@ -165,8 +146,6 @@ func TestObserveMeasuresRate(t *testing.T) {
 	t.Logf("rate ratio %.1f:1 (quick %.0f B/s, slow %.0f B/s)", ratio, qr, sr)
 }
 
-// TestSinglePathUnchanged: one carrier must behave exactly as before, with no
-// scheduler overhead or reordering.
 func TestSinglePathUnchanged(t *testing.T) {
 	s, lanes := newTestSession(1)
 	for i := 0; i < 100; i++ {

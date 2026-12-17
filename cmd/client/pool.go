@@ -41,10 +41,6 @@ func newTunnel(cfg config) *tunnel {
 	return &tunnel{cfg: cfg, tlsCache: newScopedSessionCache(), hp: make(map[string]*health), socksUser: cfg.socksUser, socksPass: cfg.socksPass}
 }
 
-// resolveTransport picks a working transport for auto mode. Preferred order is
-// quic (fixed-rate Brutal controller, fastest on lossy mobile links), then udp2
-// (WebRTC shaped), then h2. Each candidate is probed once and the answer is
-// cached, so a client that runs for hours pays for this only once.
 func (t *tunnel) resolveTransport(server string) string {
 	if len(t.cfg.eps) == 0 {
 		return "h2"
@@ -137,8 +133,6 @@ func (t *tunnel) pickEndpoint() string {
 	return pickEndpoint(t.cfg.eps, t.hp, time.Now())
 }
 
-// pickEndpointExcluding prefers healthy endpoints that have not been tried in
-// this attempt, so one dead address cannot be selected repeatedly.
 func (t *tunnel) pickEndpointExcluding(tried map[string]bool) string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -247,8 +241,7 @@ func (t *tunnel) get() (*cdt.Session, error) {
 		tried[ep] = true
 		s, err := t.dial(ep)
 		if err != nil {
-			// Endpoint strings may contain identifying hostnames or credentials;
-			// logs expose only the attempt number, never the endpoint itself.
+
 			log.Printf("cdt: connection attempt %d failed", i+1)
 			t.markFail(ep)
 			lastErr = err

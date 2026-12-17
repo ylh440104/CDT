@@ -112,8 +112,7 @@ func handleSocksSetup(c net.Conn, t *tunnel, setup *ownedSOCKSLease) {
 		return
 	}
 	addr := net.JoinHostPort(host, strconv.Itoa(int(binary.BigEndian.Uint16(pb[:]))))
-	// The local request is parsed and (when configured) authenticated.
-	// Do not hold the setup lease or its deadline while dialing or relaying.
+
 	if setup != nil && (req[1] == 1 || req[1] == 3) {
 		if err := setup.ready(); err != nil {
 			return

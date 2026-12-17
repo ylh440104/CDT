@@ -1,13 +1,5 @@
 package cdt
 
-// BuiltinSNISeed lists large sites that mainland users reach constantly, so a
-// connection carrying one of these names is not unusual by itself. They are
-// candidates only: every entry still has to resolve, present a valid
-// certificate and negotiate the requested ALPN before it can be selected.
-//
-// Borrowed names never match this server's address. Prefer a domain that
-// actually resolves to the server (see DiscoverLocalSNI); these are the
-// fallback for deployments that cannot provide one.
 var BuiltinSNISeed = MergeSNI([]string{
 	"www.qq.com", "www.tencent.com", "mp.weixin.qq.com", "game.qq.com",
 	"www.wechat.com", "www.qqmail.com", "www.tencentmusic.com", "y.qq.com",
@@ -38,9 +30,6 @@ var BuiltinSNISeed = MergeSNI([]string{
 	"www.12306.cn", "www.dhl.com.cn", "www.icbc.com.cn", "www.ccb.com",
 })
 
-// BuiltinSNIWorld is kept separate and is not enabled by default: a mainland
-// client reaching one of these names at a small hosting address is a stronger
-// signal than a local-language site, not a weaker one.
 var BuiltinSNIWorld = []string{
 	"www.google.com", "www.youtube.com", "www.cloudflare.com", "www.apple.com",
 	"www.microsoft.com", "www.amazon.com", "www.wikipedia.org", "www.github.com",

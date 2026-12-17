@@ -11,11 +11,6 @@ import (
 	"time"
 )
 
-// ProbeUDP2 reports whether the server answers a WebRTC-shaped handshake within
-// the timeout. It performs only the STUN exchange and never finishes the key
-// agreement, so it costs a single round trip and leaves nothing behind. Mobile
-// networks commonly drop outbound UDP to non-standard ports; callers use this to
-// pick a transport that actually works instead of failing on every dial.
 func ProbeUDP2(addr, secret string, timeout time.Duration) error {
 	a, err := net.ResolveUDPAddr("udp", addr)
 	if err != nil {

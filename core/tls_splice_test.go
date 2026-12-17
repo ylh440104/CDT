@@ -116,12 +116,12 @@ func TestTLSLeaseQueueDrainsOnTeardown(t *testing.T) {
 	if len(st.tlsTx) != 1 || len(s.sendCh) != 1 {
 		t.Fatal("fixture did not queue owned record")
 	}
-	close(s.closed) // simulated writer retirement, not a real tls.Conn
+	close(s.closed)
 	s.drainTLSData()
 	if len(st.tlsTx) != 0 || len(s.sendCh) != 0 {
 		t.Fatal("teardown retained send slot or record")
 	}
-	// A record that races retirement must remain owned by its caller.
+
 	rec = takeTLSReceiveRecord(tlsWireHeader + tlsSendHeader + 128 + sealedOverhead)
 	st.tlsTx <- struct{}{}
 	if err := st.queueTLSData(rec, 128); !errors.Is(err, io.ErrClosedPipe) {

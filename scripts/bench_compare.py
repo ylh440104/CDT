@@ -127,7 +127,7 @@ def make_configs(a, mode, d, srv, peer, tcp, socks, target, cert, key, pin):
         return ([a.hysteria, "server", "-c", conf(d, "srv.yaml", s)], b"server up and running",
                 [a.hysteria, "client", "-c", conf(d, "cli.yaml", c)], b"SOCKS5 server listening")
     pin_tls = {"minVersion": "1.3", "serverName": NAME,
-               "pinnedPeerCertSha256": pin, "fingerprint": "unsafe"}  # Xray name for native TLS
+               "pinnedPeerCertSha256": pin, "fingerprint": "unsafe"}
     srv_tls = {"minVersion": "1.3", "certificates": [
         {"certificateFile": str(cert), "keyFile": str(key)}]}
     identity = str(uuid.uuid4())
@@ -178,8 +178,8 @@ def fixture(a, mode, block, target):
         env = {k: v for k, v in os.environ.items()
                if not k.startswith(("CDT_", "HYSTERIA_", "XRAY_", "V2RAY_"))}
         env["GOMAXPROCS"] = str(a.gomaxprocs)
-        # Both Hysteria processes must stay in the isolated fixture.
-        # https://hysteria.network/docs/advanced/Environment-Variables/
+
+
         env["HYSTERIA_DISABLE_UPDATE_CHECK"] = "1"
         link = None
         if a.rtt_ms or a.loss_pct or a.link_mbps:
@@ -365,7 +365,7 @@ def main():
             mixed["overlap_gate_failed"] = mixed["overlap_fraction"] < a.min_mixed_overlap
         return (row["cold_failed"] or any(row[j]["failed"] for j in a.workloads)
                 or (mixed and mixed["overlap_gate_failed"]))
-    failure = any(list(map(failed, report.values())))  # annotate each row, even if one fails
+    failure = any(list(map(failed, report.values())))
     print(json.dumps({**manifest, "summary": report, "runs": raw},
                      indent=2, default=str, allow_nan=False))
     return int(failure)

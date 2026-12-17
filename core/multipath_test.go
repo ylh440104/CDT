@@ -8,14 +8,10 @@ import (
 	"time"
 )
 
-// testConn adapts a net.Conn to the Conn interface the session expects.
 type testConn struct{ net.Conn }
 
 func (c testConn) Ping() error { return nil }
 
-// TestSessionMultipathRoundTrip attaches a second connection to one session and
-// moves data across both. Successful reassembly of the payload proves the paths
-// are interleaving and the frame sequence is repairing the order.
 func TestSessionMultipathRoundTrip(t *testing.T) {
 	secret := []byte("multipath-test-secret")
 	set, err := NewSecretSet(secret)
@@ -34,7 +30,7 @@ func TestSessionMultipathRoundTrip(t *testing.T) {
 	const size = 1 << 20
 	serverDone := make(chan error, 1)
 	go func() {
-		// Accept the primary connection, then the one that attaches to it.
+
 		c1, aerr := ln.Accept()
 		if aerr != nil {
 			serverDone <- aerr
@@ -96,9 +92,6 @@ func TestSessionMultipathRoundTrip(t *testing.T) {
 	}
 	defer cli.Close()
 
-	// Open the stream first: the server only returns from its constructor once
-	// it has read the first frame, which is what lets it accept the next
-	// connection and attach it.
 	st, err := cli.OpenStream([]byte("example.com:443"))
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +101,6 @@ func TestSessionMultipathRoundTrip(t *testing.T) {
 		t.Fatalf("add path: %v", err)
 	}
 
-	// Give the attach time to register before the bulk data starts.
 	time.Sleep(150 * time.Millisecond)
 	payload := make([]byte, size)
 	for i := range payload {

@@ -357,9 +357,7 @@ type suite struct {
 }
 
 func pickSuite(ciphers []uint16) suite {
-	// Follow the server preference a stock nginx/OpenSSL deploys: AES-128-GCM
-	// comes first, AES-256-GCM second. Picking 256 by default here made the
-	// ServerHello stand out from the profile it is meant to look like.
+
 	for _, want := range []uint16{uint16(tls13AES128), uint16(tls13AES256)} {
 		for _, c := range ciphers {
 			if c != want {
@@ -390,8 +388,7 @@ func buildServerHello(sid, srvPub []byte, ciphers []uint16) []byte {
 	body = append(body, byte(cs>>8), byte(cs&0xff))
 	body = append(body, 0)
 	var exts []byte
-	// OpenSSL 3.x and nginx emit supported_versions before key_share in
-	// ServerHello. The order is visible in the TLS 1.3 plaintext handshake.
+
 	exts = append(exts, 0, 43, 0, 2, 3, 4)
 	exts = append(exts, 0, 51, 0, 36, 0, 29, 0, 32)
 	exts = append(exts, srvPub...)

@@ -69,9 +69,7 @@ type u2conn struct {
 
 	txKey []byte
 	rxKey []byte
-	// hopPorts, when set, is the destination port pool. Every outgoing packet
-	// picks a port from it, so a single blocked or throttled port does not stop
-	// the session and the traffic is not concentrated on one port number.
+
 	hopPorts []int
 
 	rcvMu   sync.Mutex
@@ -89,17 +87,12 @@ type u2conn struct {
 	rdl             time.Time
 }
 
-// u2nonce derives the per-packet nonce from the plaintext sequence number. The
-// type byte and the ack/sack fields are encrypted, while the connection id and
-// sequence stay clear so the peer can demux and order packets without state.
 func u2nonce(seq uint32) []byte {
 	var n [12]byte
 	binary.BigEndian.PutUint64(n[4:], uint64(seq))
 	return n[:]
 }
 
-// u2crypt applies the header keystream in place. Encryption and decryption are
-// the same operation, so sealing and opening share this function.
 func u2crypt(key, b []byte) {
 	if key == nil || len(b) < u2Hdr {
 		return
@@ -115,10 +108,6 @@ func u2crypt(key, b []byte) {
 func (u *u2conn) sealHdr(b []byte) { u2crypt(u.txKey, b) }
 func (u *u2conn) openHdr(b []byte) { u2crypt(u.rxKey, b) }
 
-// u2dirKey binds one direction label into the header key. Client and server use
-// different labels so the two directions never share a keystream, which would
-// let an observer XOR two ciphertexts with the same packet number back into
-// plaintext relationships.
 func u2dirKey(secret, shared []byte, label string) []byte {
 	m := hmac.New(sha256.New, secret)
 	m.Write([]byte("cdt-u2-hdr-v1"))
@@ -173,9 +162,6 @@ type u2Listener struct {
 	reg    *u2registry
 }
 
-// u2registry holds the connections and the accept queue shared by every socket
-// a listener owns. Port hopping makes the client send each packet to a different
-// destination port, so a session has to be visible from all of them.
 type u2registry struct {
 	mu     sync.Mutex
 	conns  map[uint32]*u2conn
@@ -203,9 +189,6 @@ func ListenUDP2(addr string, mbps float64, secret []byte) (*u2Listener, error) {
 	return listenUDP2Ports(addr, nil, mbps, secret)
 }
 
-// ListenUDP2Hop listens on addr and additionally on every port in ports, all
-// sharing one connection table. The client may send successive packets to
-// different ports, so replies have to be routable from any of them.
 func ListenUDP2Hop(addr string, ports []int, mbps float64, secret []byte) (*u2Listener, error) {
 	return listenUDP2Ports(addr, ports, mbps, secret)
 }
@@ -267,8 +250,7 @@ func (l *u2Listener) loop() {
 		if n < stunHeaderLen {
 			continue
 		}
-		// A WebRTC session on the wire starts with a STUN connectivity check and
-		// then carries media as RTP. Try the handshake shape first.
+
 		if hs, msgType, txid, ok := stunUnwrap(buf[:n]); ok && msgType == stunBindingRequest {
 			l.handleHello(hs, txid, addr)
 			continue
@@ -283,9 +265,6 @@ func (l *u2Listener) loop() {
 	}
 }
 
-// handleHello answers a STUN connectivity check that carries a valid CDT
-// handshake. Anything else is left unanswered, which is what an ICE agent does
-// with a check it cannot verify.
 func (l *u2Listener) handleHello(hs []byte, txid [12]byte, addr *net.UDPAddr) {
 	if len(hs) < 4+u2PubLen+u2MacLen {
 		return
@@ -342,9 +321,6 @@ func DialUDP2(addr, secret string, mbps, _ float64) (Conn, error) {
 	return dialUDP2(addr, secret, mbps, nil)
 }
 
-// DialUDP2Hop connects with port hopping: every outgoing packet may take a
-// different destination port from ports. The server must listen on all of them
-// (see ListenUDP2Hop).
 func DialUDP2Hop(addr, secret string, mbps float64, ports []int) (Conn, error) {
 	if len(ports) < 2 {
 		return DialUDP2(addr, secret, mbps, 0)
@@ -357,8 +333,7 @@ func dialUDP2(addr, secret string, mbps float64, hopPorts []int) (Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	// A connected socket cannot change destination port per packet, so hopping
-	// uses an unconnected one and writes with WriteToUDP.
+
 	var c *net.UDPConn
 	if len(hopPorts) > 0 {
 		c, err = net.ListenUDP("udp", nil)
@@ -382,8 +357,7 @@ func dialUDP2(addr, secret string, mbps float64, hopPorts []int) (Conn, error) {
 		srtt: 100 * time.Millisecond, rttvar: 50 * time.Millisecond, own: true,
 		hopPorts: hopPorts,
 	}
-	// X25519 handshake: proves both sides know the secret and yields a header
-	// key that never appears on the wire in clear.
+
 	curve := ecdh.X25519()
 	priv, err := curve.GenerateKey(crand.Reader)
 	if err != nil {
@@ -495,8 +469,7 @@ func (u *u2conn) pump() {
 				var n int
 				var err error
 				if len(u.hopPorts) > 0 {
-					// Hopping uses an unconnected socket, so replies must be read
-					// with ReadFromUDP; the source port varies per packet.
+
 					n, _, err = u.c.ReadFromUDP(rbuf)
 				} else {
 					n, err = u.c.Read(rbuf)
@@ -622,9 +595,7 @@ func (u *u2conn) pump() {
 				tx := atomic.SwapInt64(&u.txSeg, 0)
 				ac := atomic.SwapInt64(&u.ackSeg, 0)
 				at := atomic.SwapInt64(&u.ackedTot, 0)
-				// The lowest outstanding sequence is the one blocking the peer's
-				// in-order delivery; logging it shows whether repair is chasing
-				// the right segment.
+
 				lo := uint32(0)
 				for sq := range u.waiting {
 					if lo == 0 || sq < lo {
@@ -644,8 +615,6 @@ func (u *u2conn) pump() {
 	}
 }
 
-// hopTarget returns the destination for the next packet. With no hop pool it is
-// the fixed remote address.
 func (u *u2conn) hopTarget() *net.UDPAddr {
 	if len(u.hopPorts) == 0 {
 		return u.remote
@@ -663,8 +632,7 @@ func (u *u2conn) send(b []byte) {
 		atomic.AddInt64(&u.txSeg, 1)
 	}
 	u.sealHdr(b)
-	// Media frames leave the host shaped as RTP so the stream looks like the
-	// video leg of a WebRTC call rather than a private protocol.
+
 	seq := binary.BigEndian.Uint32(b[5:])
 	frame := make([]byte, rtpHeaderLen+len(b)+4)
 	out := rtpWrap(frame, b, uint16(seq), u.id, rtpTimestamp(seq))
@@ -701,8 +669,7 @@ func (u *u2conn) rcvBits() uint64 {
 }
 
 func (u *u2conn) feed(typ byte, b []byte) {
-	// The peer encrypts typ together with the ack/sack fields, so the
-	// type byte read off the wire is ciphertext: decrypt, then re-read.
+
 	u.openHdr(b)
 	typ = b[0]
 	if u2statsOn {
@@ -778,12 +745,7 @@ func (u *u2conn) onAck(ack uint32, bits uint64) {
 	cumDel := 0
 	var sample time.Duration
 	hasSample := false
-	// Take the youngest acknowledged segment, not the newest sequence. Acks are
-	// cumulative, so one ack can cover the whole window; the highest sequence in
-	// it was queued behind everything else and its age includes the time spent
-	// waiting in the send window (about a second at these rates). The smallest
-	// age is the segment that left last and was acknowledged immediately, which
-	// is the real round trip.
+
 	for seq := range u.waiting {
 		if seq <= ack {
 			if sg := u.waiting[seq]; sg != nil && sg.tries == 0 {
@@ -816,8 +778,7 @@ func (u *u2conn) onAck(ack uint32, bits uint64) {
 			hi = sq
 		}
 		if s, ok := u.waiting[sq]; ok {
-			// Selectively acknowledged segments can also have been queued for a
-			// while, so only a segment that just left gives a usable sample.
+
 			if s.tries == 0 {
 				if age := time.Since(s.first); age < u.srtt*2 {
 					u.sampleRTT(age)
@@ -830,10 +791,7 @@ func (u *u2conn) onAck(ack uint32, bits uint64) {
 	if hi > u.hiSack {
 		u.hiSack = hi
 	}
-	// sackGapRepair resends what the peer reported missing. The previous version
-	// only inspected ack+1..ack+64, so with a deep receive buffer most holes were
-	// never repaired at all. Walking the outstanding set in order and skipping the
-	// bits the peer already has keeps the cost proportional to the work done.
+
 	if ack > 0 && u.hiSack > ack {
 		budget := 16
 		segs := make([]byte, u2Seg+u2Hdr)
@@ -845,9 +803,7 @@ func (u *u2conn) onAck(ack uint32, bits uint64) {
 				continue
 			}
 			if sq-ack > 64 {
-				// The syndrome covers 64 sequences beyond the cumulative ack;
-				// beyond that range the peer has said nothing about these
-				// segments, so leave them to the retransmission timer.
+
 				break
 			}
 			if bits&(1<<(sq-ack-1)) != 0 {
@@ -891,10 +847,6 @@ func (u *u2conn) onAck(ack uint32, bits uint64) {
 	u.mu.Unlock()
 }
 
-// pendingSeqs returns outstanding sequence numbers in ascending order. Repair
-// must target the lowest one first: the peer's in-order delivery is blocked by
-// its lowest missing sequence, so retransmitting anything above it does not let
-// any buffered data through.
 func (u *u2conn) pendingSeqs() []uint32 {
 	seqs := make([]uint32, 0, len(u.waiting))
 	for seq := range u.waiting {

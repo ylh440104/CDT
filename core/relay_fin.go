@@ -73,9 +73,7 @@ func bridgeHalfCloseWithGrace(a, b io.ReadWriteCloser, grace time.Duration) bool
 				goto closeBoth
 			}
 		case <-streamDone:
-			// A socket may be blocked writing retained data or waiting for
-			// input even after its carrier is lost. Allow already accepted
-			// bytes to drain, but never hold the bridge open indefinitely.
+
 			streamDone, aborted = nil, true
 			if streamDrained {
 				goto closeBoth

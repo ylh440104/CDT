@@ -12,10 +12,6 @@ import (
 	"cdt/core"
 )
 
-// establish builds one carrier connection: a TCP socket with sized buffers, an
-// optional SNI split, a uTLS TLS 1.3 handshake (with ECH when configured) and
-// the h2 / flv / ws framing on top. It is separate from dial so a session can
-// open several carriers and bond them.
 func (t *tunnel) establish(server, trans string) (cdt.Conn, error) {
 	cfg := t.cfg
 	network := "tcp"
@@ -33,11 +29,7 @@ func (t *tunnel) establish(server, trans string) (cdt.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Deliberately no SetReadBuffer/SetWriteBuffer here. Calling setsockopt for
-	// SO_RCVBUF disables the kernel's receive-buffer autotuning for this socket and
-	// pins the window at 2x net.core.rmem_max (208 KB on a default host), which
-	// caps a long fat path far below what tcp_rmem would allow. Letting the kernel
-	// size it is what actually fills the link.
+
 	host := server
 	if h, _, err := net.SplitHostPort(server); err == nil {
 		host = h
@@ -68,10 +60,7 @@ func (t *tunnel) establish(server, trans string) (cdt.Conn, error) {
 		NextProtos:            protos,
 		InsecureSkipVerify:    !cfg.cdn,
 		VerifyPeerCertificate: verifyHook(cfg),
-		// The Chrome spec we replay has no pre_shared_key extension, so utls
-		// cannot attach a cached ticket during a repeat handshake and panics
-		// instead of degrading. Skip resumption in that case rather than crash
-		// the whole client on the second connection.
+
 		PreferSkipResumptionOnNilExtension: true,
 	}
 	if t.tlsCache != nil {

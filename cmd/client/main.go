@@ -177,8 +177,7 @@ func main() {
 		}
 	}
 	if *transport == "tls" || (len(splitList(*upServer)) > 0 && *upTransport == "tls") {
-		// This transport identifies the configured owned endpoint. It must
-		// not silently fall back to another security or routing mode.
+
 		splitExplicit := false
 		flag.Visit(func(f *flag.Flag) {
 			if f.Name == "sni-split" && *sniSplit != 0 {

@@ -100,11 +100,11 @@ func TestHandshakeWithRotatedSecret(t *testing.T) {
 	oldK := "old-secret-aaaaaaaaaaaa"
 	newK := "new-secret-bbbbbbbbbbbb"
 	server := mustSet(t, newK, oldK)
-	// client still on the old secret: must still connect during the window
+
 	if st, err := handshake(t, mustSet(t, oldK), server); st != "ok" {
 		t.Fatalf("old secret rejected: %s %v", st, err)
 	}
-	// client on the new secret: also fine
+
 	if st, err := handshake(t, mustSet(t, newK), server); st != "ok" {
 		t.Fatalf("new secret rejected: %s %v", st, err)
 	}

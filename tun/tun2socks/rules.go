@@ -1,12 +1,5 @@
 package tun2socks
 
-// Rule-based routing for the TUN dialer.
-//
-// The file format matches cdt/route: one "<direct|proxy> <cidr|domain>" per
-// line, a lone "direct"/"proxy" line sets the default, and "#" starts a
-// comment. It is duplicated here because the TUN helper is a separate Go
-// module that must build without the main module's dependencies.
-
 import (
 	"bufio"
 	"fmt"
@@ -16,7 +9,6 @@ import (
 	"strings"
 )
 
-// Action decides how a destination is reached.
 type Action int
 
 const (
@@ -31,7 +23,6 @@ func (a Action) String() string {
 	return "proxy"
 }
 
-// ParseAction accepts "direct" or "proxy".
 func ParseAction(s string) (Action, error) {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "direct":
@@ -48,16 +39,13 @@ type rule struct {
 	action Action
 }
 
-// Rules is an ordered rule set with a default action.
 type Rules struct {
 	def   Action
 	rules []rule
 }
 
-// NewRules builds an empty set with the given default.
 func NewRules(def Action) *Rules { return &Rules{def: def} }
 
-// LoadRules parses a rules file.
 func LoadRules(path string) (*Rules, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -135,7 +123,6 @@ func (r *Rules) sort() {
 	})
 }
 
-// Decide reports how to reach "host:port".
 func (r *Rules) Decide(hostport string) Action {
 	if r == nil {
 		return Proxy
@@ -165,7 +152,6 @@ func (r *Rules) Decide(hostport string) Action {
 	return r.def
 }
 
-// Count reports how many rules are loaded.
 func (r *Rules) Count() int {
 	if r == nil {
 		return 0

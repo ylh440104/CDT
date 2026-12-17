@@ -8,18 +8,6 @@ import (
 	"time"
 )
 
-// Time-based key rotation.
-//
-// Both ends derive the same sequence of round keys from the master secret and
-// the wall clock, so no key material has to be distributed: the client uses the
-// current round and the server accepts a window around it to absorb clock skew.
-//
-// This shortens the useful life of any single derived key. It does NOT protect
-// against master compromise, because every round can be recomputed from the
-// master. Session traffic stays confidential regardless, since each session has
-// its own ephemeral X25519 exchange.
-
-// DeriveRoundKey maps a master secret and a round number to that round's key.
 func DeriveRoundKey(master []byte, round int64) []byte {
 	m := hmac.New(sha256.New, master)
 	m.Write([]byte("cdt-rotate-v1"))
@@ -29,8 +17,6 @@ func DeriveRoundKey(master []byte, round int64) []byte {
 	return m.Sum(nil)
 }
 
-// rotation keeps the derived keys for the round containing "now", plus a window
-// of neighbouring rounds so clients with a skewed clock still connect.
 type rotation struct {
 	master []byte
 	period time.Duration
@@ -57,7 +43,6 @@ func newRotation(master []byte, period time.Duration, window int) *rotation {
 	return &rotation{master: master, period: period, window: window, now: time.Now}
 }
 
-// refresh rebuilds the key list when the wall clock moves to a new round.
 func (r *rotation) refresh(now time.Time) {
 	round := now.UnixNano() / int64(r.period)
 	r.mu.Lock()
@@ -85,21 +70,17 @@ func (r *rotation) snapshot(now time.Time) (keys [][]byte, ids [][SecretIDLen]by
 	return r.keys, r.ids, r.current
 }
 
-// RotatingSecrets builds a SecretSet whose keys advance with the clock.
-// window is how many neighbouring rounds are also accepted (1 tolerates one
-// period of clock skew).
 func RotatingSecrets(master []byte, period time.Duration, window int) (*SecretSet, error) {
 	if len(master) < 16 {
 		return nil, errSecretShort
 	}
 	rot := newRotation(master, period, window)
 	s := &SecretSet{rotate: rot}
-	// Dry run so Current/Lookup are usable before the first handshake.
+
 	s.Keys()
 	return s, nil
 }
 
-// roundNow reports the current round index, exposed for logging.
 func (s *SecretSet) Round() int64 {
 	if s == nil || s.rotate == nil {
 		return 0
@@ -110,7 +91,6 @@ func (s *SecretSet) Round() int64 {
 	return s.rotate.round
 }
 
-// setClock overrides the rotation clock; used by tests.
 func (s *SecretSet) setClock(fn func() time.Time) {
 	if s != nil && s.rotate != nil {
 		s.rotate.mu.Lock()

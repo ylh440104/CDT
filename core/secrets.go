@@ -9,11 +9,8 @@ import (
 	"strings"
 )
 
-// SecretIDLen is the number of bytes that identify a secret in the handshake.
 const SecretIDLen = 4
 
-// SecretID derives the wire identifier of a secret. It is a keyed hash, so it
-// does not reveal the secret and cannot be computed without it.
 func SecretID(secret []byte) [SecretIDLen]byte {
 	m := hmac.New(sha256.New, secret)
 	m.Write([]byte("cdt-secret-id-v1"))
@@ -22,16 +19,12 @@ func SecretID(secret []byte) [SecretIDLen]byte {
 	return id
 }
 
-// SecretSet holds the active secret followed by any still-accepted older ones.
-// Rotation works with zero downtime: the server accepts both while clients move
-// to the new secret, then the old entry is dropped.
 type SecretSet struct {
 	keys   [][]byte
 	ids    [][SecretIDLen]byte
 	rotate *rotation
 }
 
-// NewSecretSet builds a set from secrets in priority order (newest first).
 func NewSecretSet(keys ...[]byte) (*SecretSet, error) {
 	s := &SecretSet{}
 	for _, k := range keys {
@@ -51,7 +44,6 @@ func NewSecretSet(keys ...[]byte) (*SecretSet, error) {
 	return s, nil
 }
 
-// Len reports how many secrets are accepted.
 func (s *SecretSet) Len() int {
 	if s == nil {
 		return 0
@@ -63,7 +55,6 @@ func (s *SecretSet) Len() int {
 	return len(s.keys)
 }
 
-// Current returns the newest secret and its id.
 func (s *SecretSet) Current() ([]byte, [SecretIDLen]byte) {
 	if s == nil {
 		return nil, [SecretIDLen]byte{}
@@ -81,7 +72,6 @@ func (s *SecretSet) Current() ([]byte, [SecretIDLen]byte) {
 	return s.keys[0], s.ids[0]
 }
 
-// Lookup resolves an id to its secret.
 func (s *SecretSet) Lookup(id [SecretIDLen]byte) ([]byte, bool) {
 	if s == nil {
 		return nil, false
@@ -103,7 +93,6 @@ func (s *SecretSet) Lookup(id [SecretIDLen]byte) ([]byte, bool) {
 	return nil, false
 }
 
-// Keys returns all accepted secrets, newest first.
 func (s *SecretSet) Keys() [][]byte {
 	if s == nil {
 		return nil
@@ -115,7 +104,6 @@ func (s *SecretSet) Keys() [][]byte {
 	return s.keys
 }
 
-// GenerateSecret returns a fresh 32-byte secret as lowercase hex.
 func GenerateSecret() (string, error) {
 	var b [32]byte
 	if _, err := rand.Read(b[:]); err != nil {

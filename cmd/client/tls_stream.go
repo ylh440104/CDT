@@ -70,8 +70,7 @@ func ownedTLSConfig(name, rawPin string) (*tls.Config, error) {
 	}
 	return &tls.Config{
 		ServerName: name, MinVersion: tls.VersionTLS13, NextProtos: cdt.TLSStreamALPNs(),
-		// A user explicitly pins the certificate of the endpoint they own;
-		// that trust anchor does not need the public system root pool.
+
 		InsecureSkipVerify: true,
 		VerifyConnection: func(cs tls.ConnectionState) error {
 			if len(cs.PeerCertificates) == 0 {

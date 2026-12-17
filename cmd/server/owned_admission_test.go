@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-// A bookkeeping holder only. There is no socket, peer input or wire traffic.
 type ownedGateFixture struct {
 	net.Conn
 	mu       sync.Mutex

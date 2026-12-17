@@ -70,7 +70,7 @@ func TestQUICRawThroughput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A locally opened stream isn't visible to the peer until data or FIN.
+
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}

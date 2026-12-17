@@ -31,7 +31,6 @@ func MakeToken(secret []byte) string {
 	return strconv.FormatInt(ts, 10) + "." + nonce + "." + sign(secret, ts, nonce)
 }
 
-// MakeTokenSet and CheckAndMarkTokenSet are the rotation-aware variants.
 func MakeTokenSet(set *SecretSet) string {
 	secret, _ := set.Current()
 	return MakeToken(secret)

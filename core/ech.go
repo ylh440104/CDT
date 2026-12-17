@@ -6,26 +6,6 @@ import (
 	"crypto/rand"
 )
 
-// Encrypted Client Hello support.
-//
-// The server side uses crypto/tls, which accepts a marshalled ECHConfig plus
-// the matching X25519 private key. The client side uses uTLS, which accepts a
-// serialised ECHConfigList. This file only builds and parses those byte
-// strings; the actual HPKE sealing and opening happen inside the TLS stacks.
-//
-// Layout follows draft-ietf-tls-esni-18 as implemented by crypto/tls:
-//
-//	ECHConfig {
-//	    uint16 version;            // 0xfe0d
-//	    uint16 length;             // length of the remainder
-//	    uint8  config_id;
-//	    uint16 kem_id;             // 0x0020 DHKEM(X25519, HKDF-SHA256)
-//	    opaque public_key<0..2^16-1>;
-//	    CipherSuite cipher_suites<4..2^16-2>;  // {uint16 kdf, uint16 aead}
-//	    uint8  maximum_name_length;
-//	    opaque public_name<1..255>;
-//	    Extension extensions<0..2^16-1>;
-//	}
 const (
 	echVersion       = 0xfe0d
 	echKEMX25519     = 0x0020
@@ -34,19 +14,16 @@ const (
 	echAEADChaCha20  = 0x0002
 )
 
-// ECHKey is a generated server key together with the config clients need.
 type ECHKey struct {
-	// Config is a single marshalled ECHConfig, for crypto/tls.
 	Config []byte
-	// List is the same config wrapped as an ECHConfigList, for uTLS.
+
 	List []byte
-	// PrivateKey is the raw 32-byte X25519 private key.
+
 	PrivateKey []byte
-	// PublicName is the outer SNI that observers will see.
+
 	PublicName string
 }
 
-// GenerateECHKey builds a fresh X25519 key and the matching config.
 func GenerateECHKey(publicName string, maxNameLen int) (*ECHKey, error) {
 	if publicName == "" {
 		return nil, errECHPublicName
@@ -64,7 +41,7 @@ func GenerateECHKey(publicName string, maxNameLen int) (*ECHKey, error) {
 	}
 
 	var content bytes.Buffer
-	content.WriteByte(0x01) // config_id
+	content.WriteByte(0x01)
 	writeUint16(&content, echKEMX25519)
 	writeUint16(&content, uint16(len(pub)))
 	content.Write(pub)
@@ -80,7 +57,7 @@ func GenerateECHKey(publicName string, maxNameLen int) (*ECHKey, error) {
 	}
 	content.WriteByte(byte(len(publicName)))
 	content.WriteString(publicName)
-	writeUint16(&content, 0) // no extensions
+	writeUint16(&content, 0)
 
 	var cfg bytes.Buffer
 	writeUint16(&cfg, echVersion)
@@ -105,7 +82,6 @@ func writeUint16(b *bytes.Buffer, v uint16) {
 	b.WriteByte(byte(v))
 }
 
-// ECHConfigFromList extracts the first config from a serialised ECHConfigList.
 func ECHConfigFromList(list []byte) ([]byte, error) {
 	if len(list) < 2 {
 		return nil, errECHListShort
@@ -117,7 +93,6 @@ func ECHConfigFromList(list []byte) ([]byte, error) {
 	return list[2 : 2+n], nil
 }
 
-// ECHListFromConfig wraps a single config as an ECHConfigList.
 func ECHListFromConfig(config []byte) []byte {
 	var b bytes.Buffer
 	writeUint16(&b, uint16(len(config)))
@@ -125,8 +100,6 @@ func ECHListFromConfig(config []byte) []byte {
 	return b.Bytes()
 }
 
-// ParseECHConfig reports the public name and key material of a config, which is
-// useful for logs and for checking that two peers agree.
 func ParseECHConfig(config []byte) (publicName string, configID byte, pubKey []byte, err error) {
 	if len(config) < 4 {
 		return "", 0, nil, errECHListShort
@@ -164,7 +137,7 @@ func ParseECHConfig(config []byte) (publicName string, configID byte, pubKey []b
 	if len(rest) < 1 {
 		return "", 0, nil, errECHListShort
 	}
-	rest = rest[1:] // maximum_name_length
+	rest = rest[1:]
 	if len(rest) < 1 {
 		return "", 0, nil, errECHListShort
 	}

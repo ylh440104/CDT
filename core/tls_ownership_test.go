@@ -56,8 +56,7 @@ func TestTLSReceiveMixedFragmentsFullWindow(t *testing.T) {
 	st := newStream(s, 1, nil)
 	defer st.Close()
 	var want bytes.Buffer
-	// A destination that pauses for one legal credit window may receive
-	// alternating incomplete slabs and variable-sized data frames.
+
 	sizes := []int{1, 16500, 3, 8260, 7, 32900}
 	for i := 0; want.Len() < initWindow; i++ {
 		n := min(sizes[i%len(sizes)], initWindow-want.Len())
@@ -91,7 +90,7 @@ func TestTLSRecordPoolClearsReaderScratch(t *testing.T) {
 	}
 	r.clearTo = len(r.buf)
 	r.buf = r.buf[:8]
-	// Hold a private non-pooled slice so no reader can reuse it.
+
 	r.buf = r.buf[:8:r.clearTo]
 	full := r.buf[:r.clearTo]
 	r.release()

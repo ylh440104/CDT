@@ -36,7 +36,7 @@ func TestQUICListenerCloseUnblocksAccept(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("accept did not return after listener close")
 	}
-	// The socket was provided by CDT, not by the QUIC library.
+
 	c, err := net.ListenUDP("udp", addr)
 	if err != nil {
 		t.Fatalf("UDP port still in use: %v", err)
@@ -79,7 +79,7 @@ func TestQUICMultiLaneLifetime(t *testing.T) {
 			t.Fatal("accept timed out")
 		}
 	}
-	// A repeated close must not release a sibling's reference on either side.
+
 	for i := 0; i < 2; i++ {
 		server[0].Close()
 		client[0].Close()

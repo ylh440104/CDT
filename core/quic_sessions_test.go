@@ -59,8 +59,6 @@ func TestQUICSessionsPermitIndependentClientSetup(t *testing.T) {
 		return s
 	}
 
-	// This valid client has authenticated but hasn't opened a local stream.
-	// Another client's session should be ready before it has to do so.
 	pending := client()
 	ready := client()
 	if _, err := ready.OpenStream([]byte("ready")); err != nil {

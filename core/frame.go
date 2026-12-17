@@ -12,18 +12,15 @@ import (
 const (
 	tOpen  = 1
 	tData  = 2
-	tClose = 3 // optional seq: exclusive DATA bound, zero for legacy close
+	tClose = 3
 	tWin   = 4
 	tPing  = 5
-	// tAttach asks the peer to bind this connection to an existing session so
-	// the two share one stream table and frames can rotate over both.
+
 	tAttach = 6
-	// tHello announces the client's session token; the server adopts it so an
-	// attaching connection can be matched. Peers that predate multipath ignore
-	// the frame.
+
 	tHello      = 7
-	tFin        = 8 // directional write EOF on an owned TLS byte stream
-	tFinAck     = 9 // receipt of an optionally acknowledged FIN
+	tFin        = 8
+	tFinAck     = 9
 	maxEnvelope = 4 << 20
 )
 
@@ -37,9 +34,7 @@ var (
 type frame struct {
 	typ byte
 	sid uint16
-	// seq numbers data frames within a stream. The transports below can be
-	// reordered (multiple parallel paths, UDP), so ordering is carried in the
-	// frame instead of being assumed from the byte stream.
+
 	seq uint32
 	pay []byte
 }
@@ -54,7 +49,6 @@ func encodeFrame(f frame) []byte {
 	return b
 }
 
-// setEncodedSeq numbers an owned frame immediately before sealing.
 func setEncodedSeq(b []byte, seq uint32) {
 	binary.BigEndian.PutUint32(b[3:], seq)
 }
@@ -171,7 +165,6 @@ func (s *Shaper) Wait(n int) {
 	s.wait(n, nil)
 }
 
-// wait allows a session to release its writer promptly even at low rates.
 func (s *Shaper) wait(n int, done <-chan struct{}) bool {
 	if s == nil || s.Rate <= 0 {
 		return true
@@ -230,8 +223,6 @@ func (s *Shaper) padding(n int) int {
 	return max(pad, 0)
 }
 
-// envelopePrefix returns header and padding backed by a buffer with room for
-// n more bytes. A writer may reuse dst after its transport Write returns.
 func envelopePrefix(dst []byte, pad, n int) []byte {
 	total := 8 + pad + n
 	if cap(dst) < total {

@@ -43,8 +43,6 @@ func CheckAndMarkSID(secret []byte, sni string, sid []byte, ip string) bool {
 	return sidGuard.firstUse(string(sid) + "|" + ip)
 }
 
-// CheckAndMarkSIDSet accepts a session id signed by any secret in the set, so
-// rotation does not break clients that have not switched yet.
 func CheckAndMarkSIDSet(set *SecretSet, sni string, sid []byte, ip string) bool {
 	base := ""
 	if len(sid) >= 8 {

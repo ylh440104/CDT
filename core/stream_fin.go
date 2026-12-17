@@ -11,8 +11,6 @@ func (st *Stream) supportsHalfClose() bool {
 	return ok && !st.dgram
 }
 
-// HalfCloseDone returns the full-close signal for owned-TLS byte streams.
-// Other transports do not negotiate directional stream closure.
 func (st *Stream) HalfCloseDone() <-chan struct{} {
 	if st.supportsHalfClose() {
 		return st.done
@@ -20,15 +18,10 @@ func (st *Stream) HalfCloseDone() <-chan struct{} {
 	return nil
 }
 
-// CloseWrite finishes the local write direction without closing the peer's
-// write direction. Return only after the FIN has reached the TLS connection,
-// so a caller can safely close a non-pooled session after both EOFs.
 func (st *Stream) CloseWrite() error {
 	return st.closeWrite(false)
 }
 
-// CloseWriteAndWait also waits for peer receipt so a dedicated carrier can
-// retire even when the peer half-closed before we finished transmitting.
 func (st *Stream) CloseWriteAndWait() error {
 	return st.closeWrite(true)
 }
@@ -67,7 +60,7 @@ func (st *Stream) closeWrite(wait bool) error {
 		case <-st.s.closed:
 			err = io.ErrClosedPipe
 		}
-		// When a close races a FIN that did flush, it is still successful.
+
 		select {
 		case <-flushed:
 			err = nil
@@ -115,7 +108,7 @@ func (st *Stream) receiveWriteEOF(final uint32, payload []byte) {
 		return
 	}
 	if wantsAck {
-		// Queue receipt before waking the bridge that may finish this stream.
+
 		st.mu.Unlock()
 		if err := st.s.enqueue(frame{typ: tFinAck, sid: st.id, seq: final}, st); err != nil {
 			return

@@ -98,7 +98,7 @@ def main():
         p.error("invalid timeout, idle duration, or repeat count")
     spec = SimpleNamespace(cdt=args.cdt.resolve(), cdt_profile=args.profile,
                            gomaxprocs=4, rtt_ms=0, loss_pct=0, link_mbps=0)
-    # One proxy and one TCP destination per stage; each listen is private.
+
     with socket.create_server((HOST, 0)) as reservation:
         dst = reservation.getsockname()[1]
     start = time.monotonic()

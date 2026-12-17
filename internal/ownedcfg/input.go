@@ -1,6 +1,3 @@
-// Package ownedcfg validates operator-provided inputs for explicit owned TLS.
-// Its errors are safe to send to an ordinary process log: they intentionally
-// carry no OS error strings, configured paths, addresses, or credentials.
 package ownedcfg
 
 import (
@@ -37,8 +34,6 @@ type Inputs struct {
 	Window                 int
 }
 
-// Load preserves the existing active-key and rotation derivation behavior for
-// valid configurations. All named files must be usable; there is no fallback.
 func Load(in Inputs) (primary string, keys *cdt.SecretSet, err error) {
 	if (in.Inline == "") == (in.File == "") {
 		return "", nil, errCredentialSource
@@ -65,7 +60,7 @@ func Load(in Inputs) (primary string, keys *cdt.SecretSet, err error) {
 	if in.File != "" {
 		primary, err = readSecret(in.File)
 	} else {
-		// Preserve raw inline master input for the existing round derivation.
+
 		primary, err = in.Inline, checkSecret(in.Inline)
 	}
 	if err != nil {

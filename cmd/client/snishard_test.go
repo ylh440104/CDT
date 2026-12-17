@@ -83,8 +83,7 @@ func TestSNISplitConnDisorderKeepsBytes(t *testing.T) {
 		got = append(got, buf[:n]...)
 	}
 	<-done
-	// disorder sends the tail first; bytes must be preserved, order is expected
-	// to differ, which TCP would repair through sequencing.
+
 	if len(got) != len(payload) {
 		t.Fatalf("lost bytes: %d", len(got))
 	}

@@ -62,8 +62,7 @@ func (c *Camo) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	switch r.URL.Path {
 	case "/", "/index.html":
-		// An IP-derived hostname never belongs to a company homepage, so those
-		// visitors get the plain service panel instead.
+
 		body := c.page
 		if isIPEncodedHost(r.Host) {
 			body = c.panel

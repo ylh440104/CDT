@@ -6,11 +6,6 @@ import (
 	"strings"
 )
 
-// IP-encoded hostnames such as 5-180-98-79.sslip.io or 1-2-3-4.nip.io read as
-// temporary addresses, never as a company homepage. Serving a corporate site on
-// such a name is itself a mismatch, so those hosts get a plain service panel
-// instead.
-
 var ipDomainSuffixes = []string{".sslip.io", ".nip.io", ".xip.io", ".traefik.me"}
 
 func isIPEncodedHost(host string) bool {
@@ -40,7 +35,6 @@ var panelNotes = []string{
 	"异常请附时间戳反馈",
 }
 
-// DerivePanelPage builds the technical page used for IP-encoded hostnames.
 func DerivePanelPage(secret []byte) string {
 	m := deriveBytes(secret, "panel")
 	seed1 := uint64(m[16])<<56 | uint64(m[17])<<48 | uint64(m[18])<<40 | uint64(m[19])<<32 |

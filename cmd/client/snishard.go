@@ -6,13 +6,6 @@ import (
 	"time"
 )
 
-// sniSplitConn fragments the first write (the TLS ClientHello) so a single
-// packet no longer carries the whole handshake. On-path filters that only
-// inspect one packet lose the SNI; endpoints still reassemble normally.
-//
-// disorder sends the tail first. That defeats naive single-packet parsers but
-// costs a retransmission on stacks that do not queue out-of-order data, so it
-// is opt-in.
 type sniSplitConn struct {
 	net.Conn
 	splitAt  int

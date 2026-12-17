@@ -58,9 +58,6 @@ func TestECHRejectsBadInput(t *testing.T) {
 	}
 }
 
-// TestECHHandshakeWithStdlib drives a real handshake between crypto/tls's own
-// ECH client and server using the config bytes this package produces. A format
-// error would surface here as a handshake failure.
 func TestECHHandshakeWithStdlib(t *testing.T) {
 	key, err := GenerateECHKey("outer.example.com", 64)
 	if err != nil {

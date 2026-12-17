@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
+	"errors"
 	"log"
 	"net"
 	"time"
@@ -9,7 +11,6 @@ import (
 	"cdt/core"
 )
 
-// Keep the original internal caller signature with the dedicated defaults.
 func serveOwnedTLS(ln net.Listener, cert tls.Certificate, sec *cdt.SecretSet, sh *cdt.Shaper, maxIP, maxActive, maxPending int, setupTimeout time.Duration) error {
 	budget, err := cdt.NewOwnedRelayBudget(cdt.DefaultOwnedSessionRelays, cdt.DefaultOwnedListenerRelays)
 	if err != nil {
@@ -50,9 +51,7 @@ func serveBoundedOwnedTLS(ln net.Listener, cert tls.Certificate, sec *cdt.Secret
 			heartbeat := make(chan struct{})
 			go func() { defer close(heartbeat); keepalive(s) }()
 			defer func() {
-				// A raw close makes teardown independent of a peer reading
-				// TLS alerts. Active capacity stays charged until all children
-				// stop; normal per-stream half close happens before this.
+
 				q.raw.Close()
 				s.Close()
 				<-heartbeat
@@ -61,4 +60,20 @@ func serveBoundedOwnedTLS(ln net.Listener, cert tls.Certificate, sec *cdt.Secret
 			budget.Relay(s)
 		}(lease)
 	}
+}
+
+func serveOwnedUntilShutdown(ctx context.Context, ln net.Listener, serve func() error) error {
+	stopped := make(chan struct{})
+	cancel := context.AfterFunc(ctx, func() {
+		defer close(stopped)
+		_ = ln.Close()
+	})
+	err := serve()
+	if !cancel() {
+		<-stopped
+		if errors.Is(err, net.ErrClosed) {
+			return nil
+		}
+	}
+	return err
 }

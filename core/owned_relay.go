@@ -21,7 +21,6 @@ const (
 var errOwnedRelayBudget = errors.New("cdt: dedicated TLS requires 1 <= -tls-max-session-relays <= 1024, 1 <= -tls-max-relays <= 4096 and session limit <= listener limit")
 var errOwnedTarget = errors.New("cdt: invalid dedicated TLS target")
 
-// OwnedRelayBudget is shared by sessions on one dedicated TLS listener.
 type OwnedRelayBudget struct {
 	total      chan struct{}
 	perSession int
@@ -67,8 +66,6 @@ func (g *OwnedRelayBudget) start(here chan struct{}, w *sync.WaitGroup, run func
 	return true
 }
 
-// Relay blocks until this dedicated server session's forwarding work is done.
-// A refused OPEN still uses the protocol's ordinary stream close.
 func (g *OwnedRelayBudget) Relay(s *Session) {
 	if !s.ownedServer {
 		s.Close()
@@ -92,9 +89,6 @@ func (g *OwnedRelayBudget) Relay(s *Session) {
 	}
 }
 
-// Explicit owned clients open ordinary SOCKS TCP and UDP, not split routes.
-// A parsed address is not an egress policy: existing TCP/UDP targets are
-// still resolved/routed normally by the operator's DNS and network.
 func ownedTarget(address string) (string, string, error) {
 	network := "tcp"
 	if value, ok := strings.CutPrefix(address, "udp://"); ok {
@@ -125,7 +119,7 @@ func ownedConnect(ctx context.Context, address string, dial func(context.Context
 }
 
 func relayOwnedOne(ctx context.Context, st *Stream) {
-	// If this stream or carrier closed while queued, do not start a dial.
+
 	select {
 	case <-st.done:
 		return
@@ -182,8 +176,6 @@ func relayOwnedDatagrams(st *Stream, n net.Conn) {
 	}
 }
 
-// Return true if already shut down or the usual close can immediately be
-// placed in the single writer's queue. This does not create an extra writer.
 func (s *Session) enqueueOwnedClose(st *Stream) bool {
 	select {
 	case <-s.closed:
@@ -205,6 +197,6 @@ func (s *Session) abortOwnedQueue() {
 	if c, ok := s.conn.(tlsStream); ok {
 		c.NetConn().Close()
 	}
-	// Do not keep a carrier with unknown stream-close state usable.
+
 	s.Close()
 }

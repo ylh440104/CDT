@@ -13,35 +13,18 @@ import (
 	"unsafe"
 )
 
-// Linux exposes SCTP through the ordinary socket API, so no cgo and no
-// external library are needed: socket(AF_INET, SOCK_STREAM, 132).
-//
-// SCTP_REMOTE_UDP_ENCAPS_PORT is the only encapsulation option in the uapi. It
-// takes struct sctp_udpencaps, which embeds a full sockaddr_storage, so the
-// option is 144 bytes and an int-sized argument is rejected with EINVAL.
 const (
 	solSCTP         = 132
 	sctpRemoteEncap = 132
 )
 
-// sctpBuffer is the socket buffer requested for SCTP associations. The kernel
-// default is around 208 KB, which caps a long fat link well below its capacity;
-// SCTP has no autotuning of its own.
 const sctpBuffer = 8 << 20
 
-// setSCTPBuffers raises both directions of one socket. Callers also need
-// net.sctp.rcvbuf_policy and net.sctp.sndbuf_policy set to 1, otherwise the
-// kernel clamps the request to net.core.rmem_max.
 func setSCTPBuffers(fd int) {
 	syscall.SetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_RCVBUF, sctpBuffer)
 	syscall.SetsockoptInt(fd, syscall.SOL_SOCKET, syscall.SO_SNDBUF, sctpBuffer)
 }
 
-// sctpUDPEncaps mirrors struct sctp_udpencaps:
-//
-//	sctp_assoc_t          sue_assoc_id;
-//	struct sockaddr_storage sue_address;
-//	uint16_t               sue_port;
 type sctpUDPEncaps struct {
 	AssocID uint32
 	_       uint32
@@ -50,8 +33,6 @@ type sctpUDPEncaps struct {
 	_       [6]byte
 }
 
-// setSCTPEncapPort asks the kernel to move SCTP over UDP on the given port,
-// which is what lets the protocol survive NAT and rules that only know TCP/UDP.
 func setSCTPEncapPort(fd, port int) error {
 	enc := sctpUDPEncaps{Port: uint16(port)}
 	_, _, errno := syscall.Syscall6(
@@ -69,9 +50,6 @@ func setSCTPEncapPort(fd, port int) error {
 	return nil
 }
 
-// ListenSCTP binds an SCTP association listener. When encapPort is non-zero the
-// kernel is told to expect RFC 6951 UDP encapsulation on that UDP port, which is
-// what makes the protocol usable behind NAT.
 func ListenSCTP(addr string, encapPort int) (*SCTPListener, error) {
 	host, portStr, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -126,8 +104,6 @@ func ListenSCTP(addr string, encapPort int) (*SCTPListener, error) {
 	return &SCTPListener{l: l}, nil
 }
 
-// DialSCTP opens one association to addr. The optional encapPort tells the
-// kernel to send the SCTP packets inside UDP towards that port.
 func DialSCTP(addr string, timeout time.Duration, encapPort int) (Conn, error) {
 	if timeout <= 0 {
 		timeout = sctpDialTimeout
@@ -229,10 +205,6 @@ func DialSCTP(addr string, timeout time.Duration, encapPort int) (Conn, error) {
 	return sctpConn{c}, nil
 }
 
-// sctpUnavailable reports whether the error means the platform simply has no
-// usable SCTP stack, as opposed to a real failure worth surfacing. Android
-// kernels omit the protocol and SELinux may deny creating the socket, so both
-// cases end up here and the caller can fall back to another transport.
 func sctpUnavailable(err error) bool {
 	switch err {
 	case syscall.EPROTONOSUPPORT, syscall.EAFNOSUPPORT, syscall.EACCES,
@@ -242,11 +214,6 @@ func sctpUnavailable(err error) bool {
 	return false
 }
 
-// EnableSCTPUDPEncap switches the kernel side of RFC 6951 on. The receive
-// direction is driven by net.sctp.udp_port, which is a per-namespace sysctl:
-// the setsockopt option only covers an existing association, so a listener
-// needs this file written instead. It returns the previous value so a caller
-// can restore it.
 func EnableSCTPUDPEncap(port int) (int, error) {
 	const path = "/proc/sys/net/sctp/udp_port"
 	oldRaw, err := os.ReadFile(path)
@@ -267,10 +234,6 @@ func EnableSCTPUDPEncap(port int) (int, error) {
 	return old, nil
 }
 
-// EnableSCTPLargeBuffers switches the two sysctls that make a per-socket SCTP
-// buffer request authoritative. Without them the kernel clamps SO_RCVBUF and
-// SO_SNDBUF to net.core.{r,w}mem_max (~208 KB by default), and SCTP has no
-// autotuning to work around it.
 func EnableSCTPLargeBuffers() error {
 	for _, name := range []string{"rcvbuf_policy", "sndbuf_policy"} {
 		path := "/proc/sys/net/sctp/" + name
@@ -284,8 +247,6 @@ func EnableSCTPLargeBuffers() error {
 	return nil
 }
 
-// SCTPUDPEncapActive reports the kernel's current encapsulation port, or 0 when
-// SCTP travels as raw protocol 132.
 func SCTPUDPEncapActive() int {
 	b, err := os.ReadFile("/proc/sys/net/sctp/udp_port")
 	if err != nil {

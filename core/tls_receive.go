@@ -6,16 +6,12 @@ import (
 	"sync"
 )
 
-// This receive queue is only used on the ordered, owned TLS throughput path.
-// It transfers a decrypted record instead of copying it into a second
-// contiguous buffer. Small records aggregate in 8 KiB slabs, so metadata
-// stays bounded even when an authenticated peer writes tiny fragments.
 type tlsReceiveRecord struct {
 	buf       []byte
 	r, w      int
 	next      *tlsReceiveRecord
 	smallSlab bool
-	clearTo   int // bytes made available to a source Reader, including scratch
+	clearTo   int
 }
 
 type tlsReceiveQueue struct {
@@ -110,8 +106,6 @@ func (q *tlsReceiveQueue) drain() {
 	}
 }
 
-// pack coalesces short or padded payloads without retaining the envelope.
-// The caller already checked the stream's byte limit.
 func (q *tlsReceiveQueue) pack(b []byte) {
 	for len(b) != 0 {
 		tail := q.tail
@@ -127,8 +121,6 @@ func (q *tlsReceiveQueue) pack(b []byte) {
 	}
 }
 
-// compact is a pressure-only path, not part of the normal bulk fast path.
-// Release each old slab as soon as its remaining bytes have been copied.
 func (q *tlsReceiveQueue) compact() {
 	var dense tlsReceiveQueue
 	for q.head != nil {
@@ -139,8 +131,6 @@ func (q *tlsReceiveQueue) compact() {
 	*q = dense
 }
 
-// readTLSRecord follows the existing authenticated frame format. Header
-// parsing happens before allocation and uses the same bound as other carriers.
 func readTLSRecord(c Conn, enc *codec, hdr *[8]byte) (frame, *tlsReceiveRecord, error) {
 	if _, err := io.ReadFull(c, hdr[:]); err != nil {
 		return frame{}, nil, err
@@ -192,7 +182,6 @@ func (s *Session) handleTLSRecord(f frame, r *tlsReceiveRecord) {
 	r.release()
 }
 
-// deliverTLSRecord returns true if the stream consumed ownership of r.
 func (st *Stream) deliverTLSRecord(f frame, r *tlsReceiveRecord) bool {
 	if st.openPath.Load() != nil {
 		st.openPath.Store(nil)
@@ -214,9 +203,7 @@ func (st *Stream) deliverTLSRecord(f frame, r *tlsReceiveRecord) bool {
 		return false
 	}
 	q := st.tlsRx
-	// Do not close a valid stream simply because a sequence of fragments
-	// rounded up into large pool classes. If holding the entire record would
-	// exceed the cap, retain the exact payload in packed slabs instead.
+
 	retain := n >= tlsSlabSize && cap(r.buf) <= 2*n && q.cap+cap(r.buf) <= maxBuffer+maxReusableRecord
 	if retain {
 		q.append(r)
@@ -231,8 +218,6 @@ func (st *Stream) deliverTLSRecord(f frame, r *tlsReceiveRecord) bool {
 	return retain
 }
 
-// CopyTo forwards a TLS byte stream's retained payload directly to dst. Other
-// transports use the normal io.Copy path; this is only called by the TLS bridge.
 func (st *Stream) CopyTo(dst io.Writer) (int64, error) {
 	if st.tlsRx == nil {
 		return io.Copy(dst, st)
@@ -259,12 +244,11 @@ func (st *Stream) CopyTo(dst io.Writer) (int64, error) {
 		if err != nil {
 			return total, err
 		}
-		// Return window credit only after the destination accepted the bytes.
+
 		st.mu.Lock()
 		st.used += int32(n)
 		credit := int32(0)
-		// One credit update per 256 KiB drained leaves over 90% of the
-		// initial 4 MiB window available for in-flight throughput frames.
+
 		if st.used >= 4*creditStep {
 			credit, st.used = st.used, 0
 		}

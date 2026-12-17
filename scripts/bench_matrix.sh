@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Usage: ./matrix.sh PATH_TO_PATCHED_REPOSITORY PREVIOUS_BIN_DIR NEW_BIN_DIR XRAY HYSTERIA OUT_DIR
-# Both bin directories must contain cdt_cli, cdt_srv built with the same Go and flags.
 set -eu
 export PYTHONDONTWRITEBYTECODE=1
 repo=$(realpath "$1"); old=$(realpath "$2"); cdt=$(realpath "$3"); xray=$(realpath "$4"); hy=$(realpath "$5")

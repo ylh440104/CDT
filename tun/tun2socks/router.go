@@ -6,9 +6,6 @@ import (
 	"time"
 )
 
-// Router wraps a Dialer and sends matched destinations straight to the
-// network. With rules == nil it behaves as global mode (everything through the
-// tunnel).
 type Router struct {
 	Dialer Dialer
 	Rules  *Rules
@@ -21,7 +18,6 @@ func (r *Router) direct(addr string) bool {
 	return r.Rules.Decide(addr) == Direct
 }
 
-// DialTCP connects directly or through the tunnel.
 func (r *Router) DialTCP(addr string) (io.ReadWriteCloser, error) {
 	if r.direct(addr) {
 		return net.DialTimeout("tcp", addr, 10*time.Second)
@@ -29,7 +25,6 @@ func (r *Router) DialTCP(addr string) (io.ReadWriteCloser, error) {
 	return r.Dialer.DialTCP(addr)
 }
 
-// DialUDP connects directly or through the tunnel.
 func (r *Router) DialUDP(addr string) (io.ReadWriteCloser, error) {
 	if r.direct(addr) {
 		c, err := net.DialTimeout("udp", addr, 10*time.Second)

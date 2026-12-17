@@ -15,9 +15,6 @@ import (
 	quic "github.com/quic-go/quic-go"
 )
 
-// ConfigureQUICCongestion configures this process before opening any QUIC
-// sockets. An empty mode preserves environment overrides; the fallback is
-// fixed at 100 Mbps, matching previous CDT releases.
 func ConfigureQUICCongestion(mode string, rateMbps float64) error {
 	if mode != "" && mode != "fixed" && mode != "cubic" {
 		return errors.New("cdt: -quic-cc must be fixed or cubic")
@@ -42,8 +39,6 @@ func ConfigureQUICCongestion(mode string, rateMbps float64) error {
 	return nil
 }
 
-// A QUIC connection owns several independent lanes. A dialer additionally
-// owns its transport and UDP socket; accepted connections share the listener's.
 type quicOwner struct {
 	c     quic.Connection
 	tr    *quic.Transport
@@ -62,7 +57,6 @@ func (o *quicOwner) close() {
 	}
 }
 
-// quic.Transport.Close doesn't close a caller-supplied UDP socket.
 func closeQUICTransport(tr *quic.Transport) error {
 	return errors.Join(tr.Close(), tr.Conn.Close())
 }
@@ -78,8 +72,7 @@ func (q *quicConn) Write(p []byte) (int, error) { return q.s.Write(p) }
 
 func (q *quicConn) Close() error {
 	q.once.Do(func() {
-		// Session shutdown may overlap I/O. Stream.Close is write-side
-		// only and must not run concurrently with Write.
+
 		q.s.CancelRead(0)
 		q.s.CancelWrite(0)
 		if q.owner.lanes.Add(-1) == 0 {
@@ -97,10 +90,6 @@ func (q *quicConn) Ping() error {
 	return nil
 }
 
-// ProbeQUIC reports whether a QUIC handshake with the server completes within
-// the timeout. It opens one connection, verifies the certificate through the
-// pin hook, then closes it, so auto mode can rank transports by what actually
-// works on this network instead of guessing.
 func ProbeQUIC(addr, sni string, timeout time.Duration, pin func([][]byte, [][]*x509.Certificate) error) error {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
@@ -155,10 +144,6 @@ func quicUDPConn(addr *net.UDPAddr) (*net.UDPConn, error) {
 	return c, nil
 }
 
-// QUICListener accepts streams from any number of QUIC connections. A single
-// connection can carry several streams, which is how one session gets multiple
-// independent ordered lanes over one five-tuple: SCTP's useful property without
-// needing an SCTP stack on the client.
 const (
 	quicPendingSetups = 64
 	quicSetupTimeout  = 15 * time.Second
@@ -186,9 +171,6 @@ func ListenQUIC(addr string, cert tls.Certificate, alpn string) (*QUICListener, 
 	return listenQUIC(addr, cert, alpn, nil)
 }
 
-// ListenQUICSessions accepts authenticated CDT sessions. Setup is ordered within
-// each QUIC connection to preserve lane attachment ordering, but independent
-// between clients. The admission budget applies only while setting up a lane.
 func ListenQUICSessions(addr string, cert tls.Certificate, alpn string, sh *Shaper, sec *SecretSet, bonds *BondRegistry) (*QUICListener, error) {
 	if sec.Len() == 0 {
 		return nil, errSecretEmpty
@@ -228,12 +210,9 @@ func listenQUIC(addr string, cert tls.Certificate, alpn string, sessions *quicSe
 	return ql, nil
 }
 
-// acceptLoop takes connections and, for each one, keeps pulling streams so that
-// a client may open more of them later to widen its session.
 func (ql *QUICListener) acceptLoop() {
 	for {
-		// An idle listener is healthy. Close(), not a 30s idle timeout,
-		// is what should end the accept loop.
+
 		c, err := ql.l.Accept(context.Background())
 		if err != nil {
 			ql.Close()
@@ -279,14 +258,13 @@ func (ql *QUICListener) setupSession(lane *quicConn) {
 	}
 	defer func() { <-accept.setupSlots }()
 	deadline := time.Now().Add(quicSetupTimeout)
-	// This includes the CDT key exchange and first authenticated frame, not
-	// only the QUIC TLS handshake already completed by the listener.
+
 	lane.s.SetDeadline(deadline)
 	session, err := newSessionBonded(lane, accept.shaper, accept.secrets, accept.bonds, deadline, func() {
 		lane.s.SetDeadline(time.Time{})
 	})
 	if err != nil || session == nil {
-		return // setup closed on failure; an attachment belongs to its session
+		return
 	}
 	select {
 	case <-ql.done:
@@ -297,8 +275,6 @@ func (ql *QUICListener) setupSession(lane *quicConn) {
 	}
 }
 
-// AcceptSession returns the next authenticated session. Additional bonded lanes
-// attach internally and are not returned as separate sessions.
 func (ql *QUICListener) AcceptSession() (*Session, error) {
 	if ql.sessions == nil {
 		return nil, errors.New("cdt: not a QUIC session listener")
@@ -345,9 +321,6 @@ func AcceptQUIC(ql *QUICListener) (Conn, error) {
 	}
 }
 
-// DialQUICMulti opens n streams on a single QUIC connection and returns them as
-// separate Conns. Used as session paths, they give one five-tuple several
-// independent ordered lanes, so a loss on one lane does not stall the others.
 func DialQUICMulti(addr, sni, alpn string, n int, pin func([][]byte, [][]*x509.Certificate) error) ([]Conn, error) {
 	return dialQUICStreams(addr, sni, alpn, n, 15*time.Second, pin)
 }
