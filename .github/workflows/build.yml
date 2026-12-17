@@ -1,0 +1,96 @@
+name: build
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache-dependency-path: go.sum
+      - name: vet
+        run: go vet ./...
+      - name: test
+        run: |
+          set -o pipefail
+          CDT_UDP2=1 go test -timeout 3m -count=1 -v ./... 2>&1 | tee test-results.log
+      - name: Race tests and QUIC pacing
+        run: |
+          go test -race -timeout 90s -count=1 -run '^Test(SNI|Session|Stream|QUIC|H2|Envelope|UDPAssociation|TLS|OwnedTLS)' ./core ./cmd/client ./cmd/server
+          go test -count=1 -run '^TestCDT' github.com/quic-go/quic-go/internal/congestion
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cdt-test-results
+          path: test-results.log
+      - name: build arm64
+        env:
+          GOOS: linux
+          GOARCH: arm64
+          CGO_ENABLED: '0'
+        run: |
+          mkdir -p dist
+          go build -trimpath -ldflags '-s -w' -o dist/cdt_srv ./cmd/server
+          go build -trimpath -ldflags '-s -w' -o dist/cdt_cli ./cmd/client
+          go build -trimpath -ldflags '-s -w' -o dist/cdt_redir ./cmd/redir
+          ls -l dist
+      - name: build amd64
+        env:
+          GOOS: linux
+          GOARCH: amd64
+          CGO_ENABLED: '0'
+        run: |
+          mkdir -p dist64
+          go build -trimpath -ldflags '-s -w' -o dist64/cdt_srv ./cmd/server
+          go build -trimpath -ldflags '-s -w' -o dist64/cdt_cli ./cmd/client
+          ls -l dist64
+      - name: Local transport release gates
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_bench*.py'
+          python3 scripts/bench_compare.py --cdt dist64 --protocols cdt-h2 --workloads mixed --bulk-kib 1024 --blocks 1 --rounds 1 --mixed-short 4
+          python3 scripts/bench_loopback.py --bin-dir dist64 --transport h2 --paths 2 --close-after-echo --streams 8 --rounds 3
+          python3 scripts/bench_compare.py --cdt dist64 --cdt-profile video --protocols cdt-quic --rtt-ms 60 --loss-pct 1 --link-mbps 100 --workloads concurrent short --blocks 1 --rounds 2 --short 5 --timeout 12
+          python3 scripts/bench_tls_fin.py --cdt dist64
+          python3 scripts/bench_tls_fin.py --cdt dist64 --no-reuse
+          python3 scripts/bench_udp_smoke.py --cdt dist64 --protocols cdt-h2 cdt-quic cdt-tls
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cdt-core-linux-amd64
+          path: dist64/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cdt-core-linux-arm64
+          path: dist/
+
+  tun:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tun/go.mod
+          cache-dependency-path: tun/go.sum
+      - name: build arm64
+        working-directory: tun
+        env:
+          GOOS: linux
+          GOARCH: arm64
+          CGO_ENABLED: '0'
+        run: |
+          go mod tidy
+          go vet ./...
+          go build -trimpath -ldflags '-s -w' -o cdt-tun ./cmd/cdt-tun
+          ls -l cdt-tun
+          file cdt-tun || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cdt-tun-linux-arm64
+          path: tun/cdt-tun
